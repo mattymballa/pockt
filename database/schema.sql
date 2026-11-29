@@ -109,8 +109,6 @@ CREATE TABLE savings_contributions (
   contributed_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (contribution_id),
   CONSTRAINT chk_contribution_amount CHECK (amount > 0),
-  CONSTRAINT fk_contrib_user FOREIGN KEY (user_id)
-    REFERENCES users(user_id) ON DELETE CASCADE,
   INDEX idx_contrib_goal (goal_id, contributed_at)
 ) ENGINE=InnoDB;
 
@@ -213,18 +211,54 @@ SELECT
   a.user_id,
   a.allowance_id,
   a.total_allowance,
-  COALESCE(SUM(e.amount), 0)                                        AS total_expenses,
-  a.total_allowance - COALESCE(SUM(e.amount), 0)                    AS remaining_allowance,
-  GREATEST(DATEDIFF(a.end_date, CURDATE()) + 1, 1)                  AS days_remaining,
-  ROUND((a.total_allowance - COALESCE(SUM(e.amount), 0))
-        / GREATEST(DATEDIFF(a.end_date, CURDATE()) + 1, 1), 2)      AS daily_limit
+
+  COALESCE(e.total_expenses, 0) AS total_expenses,
+  COALESCE(s.total_savings_contributions, 0) AS total_savings_contributions,
+
+  a.total_allowance
+    - COALESCE(e.total_expenses, 0)
+    - COALESCE(s.total_savings_contributions, 0) AS remaining_allowance,
+
+  GREATEST(DATEDIFF(a.end_date, CURDATE()) + 1, 1) AS days_remaining,
+
+  ROUND(
+    (
+      a.total_allowance
+      - COALESCE(e.total_expenses, 0)
+      - COALESCE(s.total_savings_contributions, 0)
+    ) / GREATEST(DATEDIFF(a.end_date, CURDATE()) + 1, 1),
+    2
+  ) AS daily_limit
+
 FROM allowances a
-LEFT JOIN expenses e
-  ON  e.user_id = a.user_id
-  AND e.expense_timestamp >= a.start_date
-  AND e.expense_timestamp <  a.end_date + INTERVAL 1 DAY
-WHERE CURDATE() BETWEEN a.start_date AND a.end_date
-GROUP BY a.user_id, a.allowance_id, a.total_allowance, a.end_date;
+
+LEFT JOIN (
+  SELECT
+    a2.allowance_id,
+    SUM(e.amount) AS total_expenses
+  FROM allowances a2
+  LEFT JOIN expenses e
+    ON e.user_id = a2.user_id
+    AND e.expense_timestamp >= a2.start_date
+    AND e.expense_timestamp < a2.end_date + INTERVAL 1 DAY
+  GROUP BY a2.allowance_id
+) e ON e.allowance_id = a.allowance_id
+
+LEFT JOIN (
+  SELECT
+    a2.allowance_id,
+    SUM(c.amount) AS total_savings_contributions
+  FROM allowances a2
+  JOIN savings_goals g
+    ON g.user_id = a2.user_id
+  JOIN savings_contributions c
+    ON c.goal_id = g.goal_id
+    AND c.contributed_at >= a2.start_date
+    AND c.contributed_at < a2.end_date + INTERVAL 1 DAY
+  GROUP BY a2.allowance_id
+) s ON s.allowance_id = a.allowance_id
+
+WHERE CURDATE() BETWEEN a.start_date AND a.end_date;
 
 -- B. Dashboard overview (one row per user)
 CREATE VIEW dashboard_summary AS
@@ -252,7 +286,7 @@ CREATE VIEW transaction_history AS
          e.description, e.category, e.expense_timestamp AS occurred_at
   FROM expenses e
   UNION ALL
-  SELECT c.user_id, 'SAVINGS', c.amount,
+  SELECT g.user_id, 'SAVINGS', c.amount,
          CONCAT('Saved to ', g.goal_name), 'Savings', c.contributed_at
   FROM savings_contributions c
   JOIN savings_goals g ON g.goal_id = c.goal_id
