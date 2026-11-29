@@ -109,6 +109,8 @@ CREATE TABLE savings_contributions (
   contributed_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (contribution_id),
   CONSTRAINT chk_contribution_amount CHECK (amount > 0),
+  CONSTRAINT fk_contrib_goal FOREIGN KEY (goal_id)
+    REFERENCES savings_goals(goal_id) ON DELETE CASCADE,
   INDEX idx_contrib_goal (goal_id, contributed_at)
 ) ENGINE=InnoDB;
 
