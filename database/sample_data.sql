@@ -49,7 +49,7 @@ INSERT INTO notifications (user_id, type, message, remind_at) VALUES
 -- TEST QUERIES: run these one at a time and check the results
 -- =====================================================================
 
--- 1. Daily limit: expect remaining 1395.00, days_remaining 5, daily_limit 279.00
+-- 1. Daily limit: expect remaining 895.00, days_remaining 5, daily_limit 179.00
 SELECT * FROM daily_limit_summary;
 
 -- 2. Dashboard: expect total_saved 500, total_i_owe 200, total_owed_to_me 150, subs due 129
