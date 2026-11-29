@@ -25,7 +25,7 @@ INSERT INTO expenses (user_id, amount, description, category) VALUES
 -- Savings (backend normally updates current_balance; done by hand here)
 INSERT INTO savings_goals (goal_id, user_id, goal_name, target_amount, current_balance, deadline)
 VALUES (@goal, @u1, 'New phone', 10000.00, 500.00, CURDATE() + INTERVAL 90 DAY);
-INSERT INTO savings_contributions (goal_id, user_id, amount) VALUES (@goal, @u1, 500.00);
+INSERT INTO savings_contributions (goal_id, amount) VALUES (@goal, 500.00);
 
 -- Utang: one borrowed (partially paid) and one lent
 INSERT INTO utang (utang_id, user_id, person_name, transaction_type, description,
