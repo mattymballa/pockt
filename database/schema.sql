@@ -105,13 +105,10 @@ CREATE TABLE savings_goals (
 CREATE TABLE savings_contributions (
   contribution_id CHAR(36)      NOT NULL DEFAULT (UUID()),
   goal_id         CHAR(36)      NOT NULL,
-  user_id         CHAR(36)      NOT NULL,        -- who contributed (needed for group savings)
   amount          DECIMAL(10,2) NOT NULL,
   contributed_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (contribution_id),
   CONSTRAINT chk_contribution_amount CHECK (amount > 0),
-  CONSTRAINT fk_contrib_goal FOREIGN KEY (goal_id)
-    REFERENCES savings_goals(goal_id) ON DELETE CASCADE,
   CONSTRAINT fk_contrib_user FOREIGN KEY (user_id)
     REFERENCES users(user_id) ON DELETE CASCADE,
   INDEX idx_contrib_goal (goal_id, contributed_at)
