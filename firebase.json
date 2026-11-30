@@ -1,1 +1,26 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"pockt-107c0","appId":"1:1081680221650:android:1002a7b7539470b68e640b","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"pockt-107c0","configurations":{"android":"1:1081680221650:android:1002a7b7539470b68e640b","web":"1:1081680221650:web:9fa068b5df884a3f8e640b"}}}}}}
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "pockt-107c0",
+          "appId": "1:1081680221650:android:1002a7b7539470b68e640b",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "pockt-107c0",
+          "configurations": {
+            "android": "1:1081680221650:android:1002a7b7539470b68e640b",
+            "web": "1:1081680221650:web:9fa068b5df884a3f8e640b"
+          }
+        }
+      }
+    }
+  },
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  }
+}
