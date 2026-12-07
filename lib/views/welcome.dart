@@ -80,7 +80,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
                     const SizedBox(height: 12),
                     FadeSlide(
                       delayMs: 350,
-                      child: Text('Track daily allowance, split jeepney & kainan bills, and save up stress-free.',
+                      child: Text('Take control of your allowance, track your expenses, and reach your savings goals.',
                           textAlign: TextAlign.center, style: ts(14, c: C.bodyText)),
                     ),
                   ]),
