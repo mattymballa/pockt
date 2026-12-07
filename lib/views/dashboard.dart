@@ -6,6 +6,7 @@ import 'widgets.dart';
 import 'add_expense.dart';
 import 'allowance_setup.dart';
 import 'subscription_tracker.dart';
+import 'transaction_history.dart';
 
 class HomeTab extends StatelessWidget {
   final ValueChanged<int> onTab; // switches the bottom-nav tab
@@ -54,7 +55,9 @@ class HomeTab extends StatelessWidget {
           final now = DateTime.now();
           final pct = data.rawPct.clamp(0.0, 1.0).toDouble();
           final unpaid = data.subs.where((s) => !s.paid).toList()..sort((a, b) => a.due.compareTo(b.due));
-          final recent = data.expenses.take(2).toList();
+          final recent = data.transactions.take(3).toList();
+          final g = data.topGoal; // nearest-deadline savings goal
+          final owed = data.activeUtang;
           return ListView(padding: const EdgeInsets.all(16), children: [
             FadeSlide(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -119,8 +122,8 @@ class HomeTab extends StatelessWidget {
             ),
 
             FadeSlide(delayMs: 240, child: sectionLabel('Snapshots')),
-            // TODO(BACKEND): Savings goal and Utang numbers below are placeholders —
-            // load them from the savings / utang tables once those screens exist.
+            // Savings goal + Utang numbers come from data.goals / data.utang
+            // (TODO(BACKEND): load them from the savings / utang tables).
             FadeSlide(
               delayMs: 280,
               child: IntrinsicHeight(
@@ -132,29 +135,33 @@ class HomeTab extends StatelessWidget {
                         padding: const EdgeInsets.all(14),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                            const Dot(Icons.beach_access, size: 34, bg: C.lightLavender, fg: C.royalPurple),
-                            SizedBox(
-                              width: 34,
-                              height: 34,
-                              child: Stack(alignment: Alignment.center, children: [
-                                TweenAnimationBuilder<double>(
-                                  tween: Tween(begin: 0, end: .63),
-                                  duration: const Duration(milliseconds: 1000),
-                                  curve: Curves.easeOutCubic,
-                                  builder: (_, v, __) => CircularProgressIndicator(
-                                      value: v, strokeWidth: 3.5, backgroundColor: C.lightLavender, color: C.royalPurple),
-                                ),
-                                Text('63%', style: ts(9, w: FontWeight.w800)),
-                              ]),
-                            ),
+                            Dot(g?.icon ?? Icons.savings, size: 34, bg: C.lightLavender, fg: C.royalPurple),
+                            if (g != null)
+                              SizedBox(
+                                width: 34,
+                                height: 34,
+                                child: Stack(alignment: Alignment.center, children: [
+                                  TweenAnimationBuilder<double>(
+                                    tween: Tween(begin: 0, end: g.pct),
+                                    duration: const Duration(milliseconds: 1000),
+                                    curve: Curves.easeOutCubic,
+                                    builder: (_, v, __) => CircularProgressIndicator(
+                                        value: v, strokeWidth: 3.5, backgroundColor: C.lightLavender, color: C.royalPurple),
+                                  ),
+                                  Text('${(g.pct * 100).round()}%', style: ts(9, w: FontWeight.w800)),
+                                ]),
+                              ),
                           ]),
                           const Spacer(),
                           Text('Savings Goal', style: ts(11, c: C.bodyText)),
-                          Text('ELYU 2027', style: ts(18, w: FontWeight.w700)),
-                          Text.rich(TextSpan(children: [
-                            TextSpan(text: '₱9,500 ', style: ts(12, w: FontWeight.w700, c: C.royalPurple)),
-                            TextSpan(text: '/ 15k', style: ts(12, c: C.bodyText)),
-                          ])),
+                          Text(g?.name ?? 'No goal yet', maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(18, w: FontWeight.w700)),
+                          if (g != null)
+                            Text.rich(TextSpan(children: [
+                              TextSpan(text: '${shortPeso(g.saved)} ', style: ts(12, w: FontWeight.w700, c: C.royalPurple)),
+                              TextSpan(text: '/ ${shortPeso(g.target)}', style: ts(12, c: C.bodyText)),
+                            ]))
+                          else
+                            Text('Tap to add one', style: ts(12, c: C.bodyText)),
                         ]),
                       ),
                     ),
@@ -168,18 +175,18 @@ class HomeTab extends StatelessWidget {
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                             const Dot(Icons.handshake, size: 34, fg: C.royalPurple),
-                            const Tag('2 Active'),
+                            Tag('${owed.length} Active'),
                           ]),
                           const Spacer(),
                           Text('Utang & Ambagan', style: ts(11, c: C.bodyText)),
                           const SizedBox(height: 4),
                           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                             Text('Maniningil:', style: ts(12, c: C.bodyText)),
-                            Text('+₱850', style: ts(12, w: FontWeight.w700, c: C.royalPurple)),
+                            Flexible(child: Text('+${peso(data.toCollect)}', overflow: TextOverflow.ellipsis, style: ts(12, w: FontWeight.w700, c: C.royalPurple))),
                           ]),
                           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                             Text('Babayaran:', style: ts(12, c: C.bodyText)),
-                            Text('-₱300', style: ts(12, w: FontWeight.w700, c: C.error)),
+                            Flexible(child: Text('-${peso(data.toPay)}', overflow: TextOverflow.ellipsis, style: ts(12, w: FontWeight.w700, c: C.error))),
                           ]),
                         ]),
                       ),
@@ -223,18 +230,23 @@ class HomeTab extends StatelessWidget {
               delayMs: 400,
               child: Box(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                child: Column(children: [
-                  for (final e in recent) ...[
-                    tx(e.title.contains('LRT') ? Icons.directions_subway : Icons.fastfood, e.title, 'Today, ${e.time}', '-${peso(e.amount)}'),
-                    const Divider(height: 1, color: C.lightLavender),
-                  ],
-                  // TODO(BACKEND): income / utang repayments should come from the transactions table too.
-                  tx(Icons.payments, 'Received from Kuya Mark', 'Utang Repaid • Yesterday', '+₱250.00', income: true),
-                ]),
+                child: recent.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Text('No transactions yet. Add an expense to get started.', textAlign: TextAlign.center, style: ts(12, c: C.bodyText)),
+                      )
+                    : Column(children: [
+                        for (int i = 0; i < recent.length; i++) ...[
+                          tx(recent[i].icon, recent[i].title, '${dayLabel(recent[i].at)}, ${fmtTime(recent[i].at)}',
+                              '${recent[i].amount > 0 ? '+' : '-'}${peso(recent[i].amount.abs())}',
+                              income: recent[i].amount > 0),
+                          if (i < recent.length - 1) const Divider(height: 1, color: C.lightLavender),
+                        ],
+                      ]),
               ),
             ),
             const SizedBox(height: 8),
-            FadeSlide(delayMs: 440, child: PButton('View All Transactions', Icons.arrow_forward, () => onTab(1), soft: true)),
+            FadeSlide(delayMs: 440, child: PButton('View All Transactions', Icons.arrow_forward, () => go(context, const TransactionHistoryScreen()), soft: true)),
           ]);
         },
       );

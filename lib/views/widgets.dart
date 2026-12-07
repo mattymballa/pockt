@@ -286,3 +286,37 @@ class Dot extends StatelessWidget {
         child: Icon(icon, color: fg, size: size / 2),
       );
 }
+
+
+/// Progress bar for white cards (light track, purple fill). See AnimatedBar for dark cards.
+class SoftBar extends StatelessWidget {
+  final double value;
+  final Color color;
+  const SoftBar(this.value, {super.key, this.color = C.royalPurple});
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: value.clamp(0.0, 1.0).toDouble()),
+          duration: const Duration(milliseconds: 700),
+          curve: Curves.easeOutCubic,
+          builder: (_, v, __) =>
+              LinearProgressIndicator(value: v, minHeight: 10, backgroundColor: C.lightLavender, valueColor: AlwaysStoppedAnimation(color)),
+        ),
+      );
+}
+
+/// Circle avatar with initials (e.g. "LC").
+class Initials extends StatelessWidget {
+  final String text;
+  final double size;
+  const Initials(this.text, {super.key, this.size = 40});
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: const BoxDecoration(color: C.lightLavender, shape: BoxShape.circle),
+        child: Text(text, style: ts(size * .35, w: FontWeight.w700, c: C.deepPurple)),
+      );
+}

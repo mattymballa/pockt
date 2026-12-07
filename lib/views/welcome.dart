@@ -1,9 +1,9 @@
 // 01 - Welcome Onboarding
 import 'package:flutter/material.dart';
-import 'theme.dart';
-import 'widgets.dart';
-import 'signup.dart';
-import 'login.dart';
+import '../views/theme.dart';
+import '../views/widgets.dart';
+import '../views/signup.dart';
+import '../views/login.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
