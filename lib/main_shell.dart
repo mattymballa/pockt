@@ -1,0 +1,109 @@
+// Main shell: top app bar + animated bottom navigation (used by screens 04, 06, 12)
+import 'package:flutter/material.dart';
+import 'theme.dart';
+import 'widgets.dart';
+import 'dashboard.dart';
+import 'daily_spending_limit.dart';
+import 'profile.dart';
+
+class MainShell extends StatefulWidget {
+  const MainShell({super.key});
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> {
+  int i = 0;
+
+  static const items = [
+    [Icons.grid_view, 'Home'],
+    [Icons.account_balance_wallet, 'Spending'],
+    [Icons.savings, 'Savings'],
+    [Icons.handshake, 'Utang'],
+    [Icons.menu, 'More'],
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = <Widget>[
+      HomeTab(onTab: (n) => setState(() => i = n)),
+      const SpendingTab(),
+      const ComingSoon('Savings Goals', Icons.savings),
+      const ComingSoon('Utang & Ambagan', Icons.handshake),
+      const ProfileTab(),
+    ];
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('POCKT', style: ts(20, w: FontWeight.w800, c: C.royalPurple)),
+        actions: [
+          // TODO(BACKEND): show a real unread-notifications count / open the notifications screen.
+          IconButton(icon: const Icon(Icons.notifications_none), onPressed: () => snack(context, 'No new notifications')),
+          GestureDetector(
+            onTap: () => setState(() => i = 4),
+            child: const Padding(
+              padding: EdgeInsets.only(right: 12),
+              child: CircleAvatar(radius: 16, backgroundColor: C.softLavender, child: Icon(Icons.person, color: C.deepPurple, size: 20)),
+            ),
+          ),
+        ],
+      ),
+      body: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 300),
+        switchInCurve: Curves.easeOut,
+        child: KeyedSubtree(key: ValueKey(i), child: pages[i]),
+      ),
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          color: C.background,
+          border: const Border(top: BorderSide(color: C.lightLavender)),
+          boxShadow: [BoxShadow(color: C.deepPurple.withOpacity(.06), blurRadius: 20, offset: const Offset(0, -4))],
+        ),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 68,
+            child: Row(children: [
+              for (int n = 0; n < items.length; n++)
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => i = n),
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 250),
+                        curve: Curves.easeOut,
+                        width: i == n ? 52 : 36,
+                        height: 30,
+                        decoration: BoxDecoration(
+                            color: i == n ? C.lightLavender : Colors.transparent, borderRadius: BorderRadius.circular(16)),
+                        child: Icon(items[n][0] as IconData, size: 22, color: i == n ? C.royalPurple : C.bodyText),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(items[n][1] as String,
+                          style: ts(11, w: i == n ? FontWeight.w700 : FontWeight.w500, c: i == n ? C.royalPurple : C.bodyText)),
+                    ]),
+                  ),
+                ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Placeholder for screens that weren't in the design export (Savings, Utang).
+class ComingSoon extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  const ComingSoon(this.title, this.icon, {super.key});
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Dot(icon, size: 64, bg: C.lightLavender, fg: C.royalPurple),
+          const SizedBox(height: 12),
+          Text(title, style: ts(18, w: FontWeight.w700, c: C.deepPurple)),
+          Text('Coming soon', style: ts(13, c: C.bodyText)),
+        ]),
+      );
+}
