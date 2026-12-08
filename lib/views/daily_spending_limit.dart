@@ -4,6 +4,7 @@ import 'theme.dart';
 import 'data.dart';
 import 'widgets.dart';
 import 'add_expense.dart';
+import '../features/expenses/services/expense_service.dart';
 
 class SpendingTab extends StatelessWidget {
   const SpendingTab({super.key});
@@ -120,10 +121,16 @@ class SpendingTab extends StatelessWidget {
                           onPressed: () => showExpenseDialog(context, edit: data.expenses[i])),
                       IconButton(
                         icon: const Icon(Icons.delete, size: 18, color: C.bodyText),
-                        onPressed: () {
-                          // TODO(BACKEND): delete the expense on the server first, then remove it locally.
-                          data.expenses.removeAt(i);
-                          data.update();
+                                                onPressed: () async {
+                          final messenger = ScaffoldMessenger.of(context);
+                          try {
+                            await ExpenseService().deleteExpense(data.expenses[i].id!);
+                          } catch (e) {
+                            debugPrint('Delete expense failed: $e');
+                            messenger.showSnackBar(
+                              const SnackBar(content: Text('Could not delete expense.')),
+                            );
+                          }
                         },
                       ),
                     ]),
