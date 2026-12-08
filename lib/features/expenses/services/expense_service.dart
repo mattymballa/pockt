@@ -20,23 +20,30 @@ class ExpenseService {
         .collection('expenses');
   }
 
-  // Add a new expense.
+  // Add a new expense with optional custom expense ID.
   Future<String> addExpense({
     required int amountCentavos,
     required String description,
     String? category,
     required DateTime expenseAt,
+    String? expenseId,
   }) async {
-    final doc = await _expenses.add({
+    final expenseData = {
       'amountCentavos': amountCentavos,
       'description': description,
       'category': category,
       'expenseAt': Timestamp.fromDate(expenseAt),
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
-    });
+    };
 
-    return doc.id;
+    if (expenseId != null) {
+      await _expenses.doc(expenseId).set(expenseData);
+      return expenseId;
+    } else {
+      final doc = await _expenses.add(expenseData);
+      return doc.id;
+    }
   }
 
   // Retrieve expenses as a real-time stream.
