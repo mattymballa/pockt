@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'theme.dart';
 import 'data.dart';
 import 'widgets.dart';
+import '../features/expenses/services/expense_service.dart';
 
 void showExpenseDialog(BuildContext context, {Expense? edit}) => showPopup(context, ExpenseDialog(edit: edit));
 
@@ -25,22 +26,51 @@ class _ExpenseDialogState extends State<ExpenseDialog> {
     setState(() => submitted = true);
     if (value == null || value! <= 0 || desc.text.trim().isEmpty) return;
 
+    final title = desc.text.trim();
+    final amountValue = value!;
+    final centavos = (amountValue * 100).round();
     final timeLabel = time.format(context);
+    final now = DateTime.now();
+    final expenseAt = DateTime(now.year, now.month, now.day, time.hour, time.minute);
+    final edit = widget.edit;
+
     setState(() => saving = true);
 
-    // TODO(BACKEND): send the expense to the server, e.g.
-    //   widget.edit == null ? await api.addExpense(title, amount, dateTime)
-    //                       : await api.updateExpense(widget.edit!.id, title, amount);
-    await Future.delayed(const Duration(milliseconds: 600)); // fake network delay
-
-    if (widget.edit != null) {
-      widget.edit!
-        ..title = desc.text.trim()
-        ..amount = value!;
-    } else {
-      data.expenses.insert(0, Expense(desc.text.trim(), value!, timeLabel));
+    try {
+      if (edit == null) {
+        final id = await ExpenseService().addExpense(
+          amountCentavos: centavos,
+          description: title,
+          expenseAt: expenseAt,
+        );
+        data.expenses.insert(
+          0,
+          Expense(title, amountValue, timeLabel, id: id, expenseAt: expenseAt),
+        );
+      } else {
+        // The sample expenses have no ID, so they're only edited locally.
+        if (edit.id != null) {
+          await ExpenseService().updateExpense(
+            expenseId: edit.id!,
+            amountCentavos: centavos,
+            description: title,
+            expenseAt: edit.expenseAt,
+          );
+        }
+        edit
+          ..title = title
+          ..amount = amountValue;
+      }
+      data.update();
+    } catch (e) {
+      debugPrint('Save expense failed: $e');
+      if (!mounted) return;
+      setState(() => saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save expense: $e')),
+      );
+      return;
     }
-    data.update();
 
     if (!mounted) return;
     setState(() {

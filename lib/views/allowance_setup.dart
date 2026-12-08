@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'theme.dart';
 import 'data.dart';
 import 'widgets.dart';
+import '../features/allowance/services/allowance_service.dart';
 
 class AllowanceScreen extends StatefulWidget {
   const AllowanceScreen({super.key});
@@ -11,9 +12,48 @@ class AllowanceScreen extends StatefulWidget {
 }
 
 class _AllowanceScreenState extends State<AllowanceScreen> {
-  final amount = TextEditingController(text: data.allowance > 0 ? data.allowance.toStringAsFixed(0) : '');
+  final AllowanceService _allowanceService = AllowanceService();
+
+  final amount = TextEditingController(
+    text: data.allowance > 0
+        ? data.allowance.toStringAsFixed(0)
+        : '',
+  );
+
   DateTime start = data.start, next = data.next;
   bool error = false;
+
+String? determinePeriod(DateTime start, DateTime next) {
+  final startDate = DateTime(start.year, start.month, start.day);
+  final nextDate = DateTime(next.year, next.month, next.day);
+
+  final days = nextDate.difference(startDate).inDays;
+
+  if (days == 1) return 'Daily';
+  if (days == 7) return 'Weekly';
+  if (days == 14) return 'Biweekly';
+
+  final isNextMonth =
+      nextDate.year == (startDate.month == 12
+          ? startDate.year + 1
+          : startDate.year) &&
+      nextDate.month == (startDate.month % 12) + 1;
+
+  final startIsLastDay =
+      startDate.day == DateTime(startDate.year, startDate.month + 1, 0).day;
+
+  final nextIsLastDay =
+      nextDate.day == DateTime(nextDate.year, nextDate.month + 1, 0).day;
+
+  if (isNextMonth &&
+      (startDate.day == nextDate.day ||
+          (startIsLastDay && nextIsLastDay))) {
+    return 'Monthly';
+  }
+
+  return null;
+}
+
 
   double get v => double.tryParse(amount.text.trim()) ?? 0;
 
@@ -42,20 +82,48 @@ class _AllowanceScreenState extends State<AllowanceScreen> {
         ),
       );
 
-  void save() {
-    if (v <= 0 || v > 999999) {
-      setState(() => error = true);
-      return;
-    }
-    // TODO(BACKEND): save allowance + schedule to the user's profile, e.g.
-    //   await api.saveAllowance(amount: v, start: start, next: next);
+  
+Future<void> save() async {
+  if (v <= 0 || v > 999999) {
+    setState(() => error = true);
+    return;
+  }
+
+  final detectedPeriod = determinePeriod(start, next);
+
+  if (detectedPeriod == null) {
+    snack(
+      context,
+      'Please select dates matching a valid allowance period.',
+    );
+    return;
+  }
+
+  try {
+    await _allowanceService.addAllowance(
+      totalAllowanceCentavos: (v * 100).round(),
+      period: detectedPeriod,
+      startDate: start,
+      endDate: next,
+    );
+
+    if (!mounted) return;
+
     data.allowance = v;
     data.start = start;
     data.next = next;
     data.update();
+
     Navigator.pop(context);
     snack(context, 'Allowance saved successfully!');
+  } catch (e) {
+    if (!mounted) return;
+
+    snack(context, 'Failed to save allowance. Please try again.');
+    debugPrint('Allowance save error: $e');
   }
+}
+
 
   @override
   void dispose() {

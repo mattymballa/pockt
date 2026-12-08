@@ -64,10 +64,19 @@ DateTime _ahead(int days) => dayOnly(DateTime.now()).add(Duration(days: days));
 const kDays = 7;
 
 class Expense {
+  String? id;
   String title;
   double amount;
   String time;
-  Expense(this.title, this.amount, this.time);
+  DateTime expenseAt;
+
+  Expense(
+    this.title,
+    this.amount,
+    this.time, {
+    this.id,
+    DateTime? expenseAt,
+  }) : expenseAt = expenseAt ?? DateTime.now();
 }
 
 class Sub {
@@ -171,9 +180,11 @@ class AppData extends ChangeNotifier {
   DateTime next = DateTime.now().add(const Duration(days: 4));
 
   // TODO(BACKEND): query today's expenses (WHERE user_id = ? AND date = today).
-  final expenses = <Expense>[
-    Expense('Jollibee Chickenjoy w/ Rice', 120, '12:45 PM'),
-    Expense('LRT-1 Beep Card Reload', 80, '8:15 AM'),
+   final expenses = <Expense>[
+    Expense('Jollibee Chickenjoy w/ Rice', 120, '12:45 PM',
+        expenseAt: clockToday('12:45 PM')),
+    Expense('LRT-1 Beep Card Reload', 80, '8:15 AM',
+        expenseAt: clockToday('8:15 AM')),
   ];
 
   // TODO(BACKEND): load the user's subscriptions.
