@@ -2,10 +2,6 @@ import 'package:flutter/material.dart';
 
 // ─────────────────────────────────────────────────────────────
 // MOCK DATA / STATE
-// TODO(BACKEND): This whole file is a stand-in for the real data layer.
-// Replace `AppData` with a repository/provider (Firebase, Supabase, REST API,
-// SQLite, etc.) and load/save everything below from there. Screens only call
-// `data.update()` after changing something, so swapping the source is easy.
 // ─────────────────────────────────────────────────────────────
 
 const _months = [
@@ -22,6 +18,7 @@ const _months = [
   'Nov',
   'Dec',
 ];
+
 const weekdays = [
   'Monday',
   'Tuesday',
@@ -31,19 +28,21 @@ const weekdays = [
   'Saturday',
   'Sunday',
 ];
+
 String fmtDate(DateTime d) => '${_months[d.month - 1]} ${d.day}';
 
 String peso(double v) =>
     '₱${v.toStringAsFixed(2).replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+\.)'), (m) => '${m[1]},')}';
 
 DateTime dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+
 String fmtFull(DateTime d) => '${fmtDate(d)}, ${d.year}';
+
 String fmtTime(DateTime d) {
   final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
   return '$h:${d.minute.toString().padLeft(2, '0')} ${d.hour < 12 ? 'AM' : 'PM'}';
 }
 
-/// "Today" / "Yesterday" / "Mon, Oct 21"
 String dayLabel(DateTime d) {
   final diff = dayOnly(DateTime.now()).difference(dayOnly(d)).inDays;
   if (diff == 0) return 'Today';
@@ -51,7 +50,6 @@ String dayLabel(DateTime d) {
   return '${weekdays[d.weekday - 1].substring(0, 3)}, ${fmtDate(d)}';
 }
 
-/// ₱15k style label for tight spaces.
 String shortPeso(double v) {
   if (v >= 1000) {
     final k = v / 1000;
@@ -60,16 +58,19 @@ String shortPeso(double v) {
   return '₱${v.toStringAsFixed(0)}';
 }
 
-/// Expenses only store a time label ("12:45 PM"); turn it into today's DateTime.
 DateTime clockToday(String label) {
   final now = DateTime.now();
   final m = RegExp(r'(\d{1,2})\s*:\s*(\d{2})\s*([AaPp])?').firstMatch(label);
+
   if (m == null) return now;
+
   var h = int.parse(m[1]!);
   final min = int.parse(m[2]!);
   final ap = m[3]?.toLowerCase();
+
   if (ap == 'p' && h < 12) h += 12;
   if (ap == 'a' && h == 12) h = 0;
+
   return DateTime(now.year, now.month, now.day, h % 24, min);
 }
 
@@ -80,40 +81,67 @@ DateTime _ago(int days, [int h = 12, int m = 0]) {
 
 DateTime _ahead(int days) => dayOnly(DateTime.now()).add(Duration(days: days));
 
-/// Days left in the allowance cycle.
-/// TODO(BACKEND): compute from `AppData.next` (next allowance date) instead of a constant.
-const kDays = 7;
+/// Number of days remaining in the current allowance period.
+/// The current day is included.
+int get kDays {
+  final difference = dayOnly(
+    data.next,
+  ).difference(dayOnly(DateTime.now())).inDays;
+  return difference < 1 ? 1 : difference;
+}
+
+// ─────────────────────────────────────────────────────────────
+// EXPENSES
+// ─────────────────────────────────────────────────────────────
 
 class Expense {
+  String? id;
   String title;
   double amount;
   String time;
-  Expense(this.title, this.amount, this.time);
+  DateTime expenseAt;
+
+  Expense(this.title, this.amount, this.time, {this.id, DateTime? expenseAt})
+    : expenseAt = expenseAt ?? DateTime.now();
 }
+
+// ─────────────────────────────────────────────────────────────
+// SUBSCRIPTIONS
+// ─────────────────────────────────────────────────────────────
 
 class Sub {
   String name;
   double amount;
-  String cycle; // Weekly | Monthly | Annually
+  String cycle;
   DateTime due;
-  DateTime? paidOn; // set automatically whenever `paid` is switched on
+  DateTime? paidOn;
+
   Sub(this.name, this.amount, this.cycle, this.due, [bool paid = false]) {
     if (paid) paidOn = DateTime.now();
   }
+
   bool get paid => paidOn != null;
+
   set paid(bool v) => paidOn = v ? DateTime.now() : null;
+
   String get unit =>
       cycle == 'Weekly' ? '/ wk' : (cycle == 'Monthly' ? '/ mo' : '/ yr');
+
   double get monthly => cycle == 'Weekly'
       ? amount * 4
       : (cycle == 'Monthly' ? amount : amount / 12);
+
   bool get dueSoon => !paid && due.difference(DateTime.now()).inDays <= 7;
 }
 
-// ───────────── Savings goals ─────────────
+// ─────────────────────────────────────────────────────────────
+// SAVINGS GOALS
+// ─────────────────────────────────────────────────────────────
+
 class Deposit {
   final double amount;
   final DateTime at;
+
   Deposit(this.amount, this.at);
 }
 
@@ -123,7 +151,9 @@ class Goal {
   double saved, target;
   DateTime due;
   DateTime? completedOn;
+
   final deposits = <Deposit>[];
+
   Goal(
     this.name,
     this.category,
@@ -135,34 +165,47 @@ class Goal {
   });
 
   bool get done => saved >= target - .005;
+
   double get remaining => done ? 0 : target - saved;
+
   double get pct =>
       target <= 0 ? 0.0 : (saved / target).clamp(0.0, 1.0).toDouble();
+
   int get daysLeft => dayOnly(due).difference(dayOnly(DateTime.now())).inDays;
 }
 
-// ───────────── Utang (lent / borrowed) ─────────────
+// ─────────────────────────────────────────────────────────────
+// UTANG
+// ─────────────────────────────────────────────────────────────
+
 enum UtangStatus { pending, overdue, paid }
 
 class UtangPayment {
   final double amount;
   final DateTime at;
+
   UtangPayment(this.amount, this.at);
 }
 
 class Utang {
   String person, note;
-  bool lent; // true = Pina-utang (you lent), false = Inutang (you borrowed)
+  bool lent;
   double original;
   DateTime due;
+
   final payments = <UtangPayment>[];
+
   Utang(this.person, this.lent, this.note, this.original, this.due);
 
   double get paid => payments.fold(0.0, (s, p) => s + p.amount);
+
   double get balance => original - paid < 0 ? 0.0 : original - paid;
+
   bool get isPaid => balance <= .005;
+
   DateTime? get settledOn =>
       isPaid && payments.isNotEmpty ? payments.last.at : null;
+
   UtangStatus get status => isPaid
       ? UtangStatus.paid
       : (dayOnly(due).isBefore(dayOnly(DateTime.now()))
@@ -175,29 +218,37 @@ class Utang {
         .split(RegExp(r'\s+'))
         .where((x) => x.isNotEmpty)
         .toList();
+
     if (p.isEmpty) return '?';
+
     return p.length == 1
         ? p.first[0].toUpperCase()
         : (p.first[0] + p.last[0]).toUpperCase();
   }
 }
 
-// ───────────── Transaction history entry (derived, see AppData.transactions) ─────────────
+// ─────────────────────────────────────────────────────────────
+// TRANSACTION HISTORY
+// ─────────────────────────────────────────────────────────────
+
 enum TxKind { expense, savings, utang, subscription, income }
 
 class Txn {
   final String title, sub;
-  final double amount; // negative = money out, positive = money in
+  final double amount;
   final DateTime at;
   final TxKind kind;
   final IconData icon;
+
   Txn(this.title, this.sub, this.amount, this.at, this.kind, this.icon);
 
   static IconData expenseIcon(String title) {
     final t = title.toLowerCase();
+
     if (['lrt', 'mrt', 'beep', 'fare', 'jeep', 'grab', 'bus'].any(t.contains)) {
       return Icons.directions_subway;
     }
+
     if ([
       'jollibee',
       'lunch',
@@ -212,13 +263,20 @@ class Txn {
     ].any(t.contains)) {
       return Icons.fastfood;
     }
+
     return Icons.receipt_long;
   }
 }
 
+// ─────────────────────────────────────────────────────────────
+// APP DATA
+// ─────────────────────────────────────────────────────────────
+
 class AppData extends ChangeNotifier {
+  // User profile
   String name = '';
   String email = '';
+
   String get firstName {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return 'Student';
@@ -237,19 +295,26 @@ class AppData extends ChangeNotifier {
     notifyListeners();
   }
 
-  // TODO(BACKEND): allowance settings come from the database (per user).
-  double allowance = 5000;
-  double spentBefore = 1350; // spent earlier in the cycle (before today)
+  // Allowance
+  String? allowanceId;
+  double allowance = 0;
+
   DateTime start = DateTime.now().subtract(const Duration(days: 3));
   DateTime next = DateTime.now().add(const Duration(days: 4));
 
-  // TODO(BACKEND): query today's expenses (WHERE user_id = ? AND date = today).
-  final expenses = <Expense>[
-    Expense('Jollibee Chickenjoy w/ Rice', 120, '12:45 PM'),
-    Expense('LRT-1 Beep Card Reload', 80, '8:15 AM'),
-  ];
+  // Expenses are separated into today's and previous expenses.
+  final expenses = <Expense>[];
+  final pastExpenses = <Expense>[];
 
-  // TODO(BACKEND): load the user's subscriptions.
+  // Total expenses before today within the current allowance period.
+  double get spentBefore => pastExpenses
+      .where((e) => !e.expenseAt.isBefore(dayOnly(start)))
+      .fold(0.0, (sum, e) => sum + e.amount);
+
+  // Savings contributions deducted from the current allowance.
+  double savingsContributions = 0;
+
+  // Subscriptions
   final subs = <Sub>[
     Sub(
       'Spotify Student Plan',
@@ -277,7 +342,7 @@ class AppData extends ChangeNotifier {
     ),
   ];
 
-  // TODO(BACKEND): load the user's savings goals (and their deposit history).
+  // Savings goals
   final goals = <Goal>[
     Goal(
         'ELYU 2027',
@@ -312,7 +377,7 @@ class AppData extends ChangeNotifier {
     )..deposits.add(Deposit(2000, _ago(52, 11))),
   ];
 
-  // TODO(BACKEND): load the user's utang / inutang records and their payments.
+  // Utang / inutang
   final utang = <Utang>[
     Utang('Ludwig Calayo', true, 'Thesis Book & Printing', 500, _ago(4))
       ..payments.add(UtangPayment(200, _ago(10, 14))),
@@ -321,115 +386,80 @@ class AppData extends ChangeNotifier {
       ..payments.add(UtangPayment(120, _ago(6, 13))),
   ];
 
-  // TODO(BACKEND): older expenses / income. Transaction History reads from the
-  // transactions table (today's expenses, savings deposits, utang payments and
-  // paid subscriptions are already merged in automatically by `transactions`).
-  final archive = <Txn>[
-    Txn(
-      'Milk Tea w/ Barkada',
-      'Expense',
-      -95,
-      _ago(1, 16, 30),
-      TxKind.expense,
-      Icons.fastfood,
-    ),
-    Txn(
-      'Photocopy & Printing',
-      'Expense',
-      -60,
-      _ago(1, 10, 10),
-      TxKind.expense,
-      Icons.receipt_long,
-    ),
-    Txn(
-      'Jeepney & MRT Fare',
-      'Expense',
-      -48,
-      _ago(2, 7, 45),
-      TxKind.expense,
-      Icons.directions_subway,
-    ),
-    Txn(
-      'Allowance (Baon)',
-      'Weekly baon',
-      5000,
-      _ago(3, 8),
-      TxKind.income,
-      Icons.account_balance_wallet,
-    ),
-    Txn(
-      'Canteen Lunch',
-      'Expense',
-      -110,
-      _ago(3, 12, 15),
-      TxKind.expense,
-      Icons.fastfood,
-    ),
-    Txn(
-      'Notebook & Pens',
-      'Expense',
-      -145,
-      _ago(4, 14, 20),
-      TxKind.expense,
-      Icons.receipt_long,
-    ),
-    Txn(
-      'Grab to Campus',
-      'Expense',
-      -180,
-      _ago(5, 6, 50),
-      TxKind.expense,
-      Icons.directions_subway,
-    ),
-  ];
+  // Historical transactions not represented by the live lists.
+  final archive = <Txn>[];
 
-  // Derived values (these formulas can stay in the app or move to the server).
-  double get spentToday => expenses.fold(0.0, (s, e) => s + e.amount);
-  double get dailyLimit => allowance / kDays;
+  // ─────────────────────────────────────────────────────────
+  // DAILY SPENDING CALCULATIONS
+  // ─────────────────────────────────────────────────────────
+
+  double get spentToday => expenses.fold(0.0, (sum, e) => sum + e.amount);
+
+  double get dailyLimit {
+    final remaining = allowance - spentBefore - savingsContributions;
+
+    return remaining > 0 ? remaining / kDays : 0;
+  }
+
   double get remainingToday => dailyLimit - spentToday;
-  double get remainingAllowance => allowance - spentBefore - spentToday;
-  double get rawPct => dailyLimit == 0 ? 0 : spentToday / dailyLimit;
 
-  // ── Savings ──
+  double get remainingAllowance =>
+      allowance - spentBefore - spentToday - savingsContributions;
+
+  double get rawPct => dailyLimit <= 0 ? 0 : spentToday / dailyLimit;
+
+  // ─────────────────────────────────────────────────────────
+  // SAVINGS CALCULATIONS
+  // ─────────────────────────────────────────────────────────
+
   List<Goal> get activeGoals =>
       goals.where((g) => !g.done).toList()
         ..sort((a, b) => a.due.compareTo(b.due));
+
   List<Goal> get sortedGoals => [...activeGoals, ...goals.where((g) => g.done)];
+
   Goal? get topGoal => activeGoals.isEmpty ? null : activeGoals.first;
-  double get goalsSaved => activeGoals.fold(0.0, (s, g) => s + g.saved);
-  double get goalsTarget => activeGoals.fold(0.0, (s, g) => s + g.target);
+
+  double get goalsSaved => activeGoals.fold(0.0, (sum, g) => sum + g.saved);
+
+  double get goalsTarget => activeGoals.fold(0.0, (sum, g) => sum + g.target);
+
   double get savedThisWeek {
     final cut = DateTime.now().subtract(const Duration(days: 7));
+
     return goals.fold(
       0.0,
-      (s, g) =>
-          s +
+      (sum, g) =>
+          sum +
           g.deposits
               .where((d) => d.at.isAfter(cut))
               .fold(0.0, (a, d) => a + d.amount),
     );
   }
 
-  // ── Utang ──
-  List<Utang> get activeUtang => utang.where((u) => !u.isPaid).toList();
-  double get toCollect => activeUtang
-      .where((u) => u.lent)
-      .fold(0.0, (s, u) => s + u.balance); // Maniningil
-  double get toPay => activeUtang
-      .where((u) => !u.lent)
-      .fold(0.0, (s, u) => s + u.balance); // Babayaran
+  // ─────────────────────────────────────────────────────────
+  // UTANG CALCULATIONS
+  // ─────────────────────────────────────────────────────────
 
-  /// Everything that moved money, newest first. Built from the other lists so
-  /// editing/deleting an expense, depositing to a goal, paying utang or paying a
-  /// bill is reflected in Transaction History automatically.
-  /// TODO(BACKEND): replace with a single query on the transactions table.
+  List<Utang> get activeUtang => utang.where((u) => !u.isPaid).toList();
+
+  double get toCollect =>
+      activeUtang.where((u) => u.lent).fold(0.0, (sum, u) => sum + u.balance);
+
+  double get toPay =>
+      activeUtang.where((u) => !u.lent).fold(0.0, (sum, u) => sum + u.balance);
+
+  // ─────────────────────────────────────────────────────────
+  // TRANSACTION HISTORY
+  // ─────────────────────────────────────────────────────────
+
   List<Txn> get transactions => <Txn>[
-    for (final e in expenses)
+    for (final e in [...expenses, ...pastExpenses])
       Txn(
         e.title,
         'Expense',
         -e.amount,
-        clockToday(e.time),
+        e.expenseAt,
         TxKind.expense,
         Txn.expenseIcon(e.title),
       ),

@@ -1,23 +1,58 @@
 // 05 - Allowance Setup
 import 'package:flutter/material.dart';
+import '../features/allowance/services/allowance_service.dart';
 import 'theme.dart';
 import 'data.dart';
 import 'widgets.dart';
 
 class AllowanceScreen extends StatefulWidget {
   const AllowanceScreen({super.key});
+
   @override
   State<AllowanceScreen> createState() => _AllowanceScreenState();
 }
 
 class _AllowanceScreenState extends State<AllowanceScreen> {
+  final AllowanceService _allowanceService = AllowanceService();
+
   final amount = TextEditingController(
     text: data.allowance > 0 ? data.allowance.toStringAsFixed(0) : '',
   );
+
   DateTime start = data.start, next = data.next;
   bool error = false;
+  bool saving = false;
 
   double get v => double.tryParse(amount.text.trim()) ?? 0;
+
+  String? determinePeriod(DateTime start, DateTime next) {
+    final startDate = DateTime(start.year, start.month, start.day);
+    final nextDate = DateTime(next.year, next.month, next.day);
+
+    final days = nextDate.difference(startDate).inDays;
+
+    if (days == 1) return 'Daily';
+    if (days == 7) return 'Weekly';
+    if (days == 14) return 'Biweekly';
+
+    final isNextMonth =
+        nextDate.year ==
+            (startDate.month == 12 ? startDate.year + 1 : startDate.year) &&
+        nextDate.month == (startDate.month % 12) + 1;
+
+    final startIsLastDay =
+        startDate.day == DateTime(startDate.year, startDate.month + 1, 0).day;
+
+    final nextIsLastDay =
+        nextDate.day == DateTime(nextDate.year, nextDate.month + 1, 0).day;
+
+    if (isNextMonth &&
+        (startDate.day == nextDate.day || (startIsLastDay && nextIsLastDay))) {
+      return 'Monthly';
+    }
+
+    return null;
+  }
 
   Future<void> pick(bool isStart) async {
     final d = await showDatePicker(
@@ -26,7 +61,10 @@ class _AllowanceScreenState extends State<AllowanceScreen> {
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
     );
-    if (d != null) setState(() => isStart ? start = d : next = d);
+
+    if (d != null) {
+      setState(() => isStart ? start = d : next = d);
+    }
   }
 
   Widget dateBox(String t, DateTime d, bool isStart) => Expanded(
@@ -61,19 +99,50 @@ class _AllowanceScreenState extends State<AllowanceScreen> {
     ),
   );
 
-  void save() {
+  Future<void> save() async {
+    if (saving) return;
+
     if (v <= 0 || v > 999999) {
       setState(() => error = true);
       return;
     }
-    // TODO(BACKEND): save allowance + schedule to the user's profile, e.g.
-    //   await api.saveAllowance(amount: v, start: start, next: next);
-    data.allowance = v;
-    data.start = start;
-    data.next = next;
-    data.update();
-    Navigator.pop(context);
-    snack(context, 'Allowance saved successfully!');
+
+    final detectedPeriod = determinePeriod(start, next);
+
+    if (detectedPeriod == null) {
+      snack(context, 'Please select dates matching a valid allowance period.');
+      return;
+    }
+
+    setState(() => saving = true);
+
+    try {
+      await _allowanceService.addAllowance(
+        totalAllowanceCentavos: (v * 100).round(),
+        period: detectedPeriod,
+        startDate: start,
+        endDate: next,
+      );
+
+      if (!mounted) return;
+
+      data.allowance = v;
+      data.start = start;
+      data.next = next;
+      data.update();
+
+      Navigator.pop(context);
+      snack(context, 'Allowance saved successfully!');
+    } catch (e) {
+      if (!mounted) return;
+
+      snack(context, 'Failed to save allowance. Please try again.');
+      debugPrint('Allowance save error: $e');
+    } finally {
+      if (mounted) {
+        setState(() => saving = false);
+      }
+    }
   }
 
   @override
@@ -187,7 +256,11 @@ class _AllowanceScreenState extends State<AllowanceScreen> {
         const SizedBox(height: 20),
         FadeSlide(
           delayMs: 240,
-          child: PButton('Save Allowance', Icons.check_circle, save),
+          child: PButton(
+            saving ? 'Saving...' : 'Save Allowance',
+            Icons.check_circle,
+            save,
+          ),
         ),
         TextButton(
           onPressed: () => Navigator.pop(context),
