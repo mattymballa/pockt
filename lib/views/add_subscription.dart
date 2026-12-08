@@ -40,22 +40,22 @@ class _SubDialogState extends State<SubDialog> {
   final SubscriptionService _subscriptionService = SubscriptionService();
 
   late final TextEditingController name = TextEditingController(
-    text: widget.edit?.serviceName ?? '',
+    text: widget.edit?.subscriptionName ?? '',
   );
   late final TextEditingController amount = TextEditingController(
     text: widget.edit == null
         ? ''
-        : (widget.edit!.amountCentavos / 100.0).toStringAsFixed(2),
+        : (widget.edit!.paymentAmountCentavos / 100.0).toStringAsFixed(2),
   );
   late String cycle = widget.edit?.billingCycle ?? 'Monthly';
   late DateTime due =
-      widget.edit?.nextBillingDate ??
+      widget.edit?.nextDueDate ??
       _subDialogDayOnly(DateTime.now()).add(const Duration(days: 14));
   bool submitted = false, saving = false, done = false;
 
   double? get value => double.tryParse(amount.text.trim());
 
-  int? get amountCentavos {
+  int? get paymentAmountCentavos {
     final v = value;
     if (v == null) return null;
     return (v * 100).round();
@@ -63,7 +63,7 @@ class _SubDialogState extends State<SubDialog> {
 
   Future<void> save() async {
     setState(() => submitted = true);
-    final cents = amountCentavos;
+    final cents = paymentAmountCentavos;
     if (name.text.trim().isEmpty || cents == null || cents <= 0) return;
     setState(() => saving = true);
 
@@ -74,24 +74,23 @@ class _SubDialogState extends State<SubDialog> {
       if (existing != null) {
         final resetPaid =
             existing.isPaid &&
-            _subDialogDayOnly(due) !=
-                _subDialogDayOnly(existing.nextBillingDate);
+            _subDialogDayOnly(due) != _subDialogDayOnly(existing.nextDueDate);
 
         await _subscriptionService.updateSubscription(
           subscriptionId: existing.id,
-          serviceName: trimmedName,
-          amountCentavos: cents,
+          subscriptionName: trimmedName,
+          paymentAmountCentavos: cents,
           billingCycle: cycle,
-          nextBillingDate: due,
+          nextDueDate: due,
           isActive: existing.isActive,
           resetPaidForNewCycle: resetPaid,
         );
       } else {
         await _subscriptionService.createSubscription(
-          serviceName: trimmedName,
-          amountCentavos: cents,
+          subscriptionName: trimmedName,
+          paymentAmountCentavos: cents,
           billingCycle: cycle,
-          nextBillingDate: due,
+          nextDueDate: due,
         );
       }
 
@@ -148,7 +147,7 @@ class _SubDialogState extends State<SubDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final cents = amountCentavos;
+    final cents = paymentAmountCentavos;
     final daysAway = _subDialogDayOnly(
       due,
     ).difference(_subDialogDayOnly(DateTime.now())).inDays;

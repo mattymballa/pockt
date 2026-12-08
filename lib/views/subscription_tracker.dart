@@ -31,15 +31,15 @@ String _pesoSub(double v) =>
     '₱${v.toStringAsFixed(v == v.roundToDouble() ? 0 : 2)}';
 
 bool _isDueSoon(SubscriptionRecord s) {
-  if (s.isPaid || !s.isActive) return false;
+  if (s.isSettledForCurrentCycle || !s.isActive) return false;
   final daysUntilDue = _subDayOnly(
-    s.nextBillingDate,
+    s.nextDueDate,
   ).difference(_subDayOnly(DateTime.now())).inDays;
   return daysUntilDue <= 7;
 }
 
 double _monthlyEquivalentPesos(SubscriptionRecord s) {
-  final amountPesos = s.amountCentavos / 100.0;
+  final amountPesos = s.paymentAmountCentavos / 100.0;
   switch (s.billingCycle.toLowerCase()) {
     case 'weekly':
       return amountPesos * (52.0 / 12.0);
@@ -108,7 +108,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   );
 
   Future<void> _handleMarkPaid(SubscriptionRecord s) async {
-    if (s.isPaid || _busySubscriptionId != null) return;
+    if (s.isSettledForCurrentCycle || _busySubscriptionId != null) return;
     setState(() => _busySubscriptionId = s.id);
     try {
       final result = await _subscriptionService.markSubscriptionPaid(
@@ -118,7 +118,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       if (!mounted) return;
       snack(
         context,
-        'Paid ${s.serviceName}! Next due date rolled to ${_fmtSubDate(result.nextBillingDate)}.',
+        'Paid ${s.subscriptionName}! Next due date rolled to ${_fmtSubDate(result.nextDueDate)}.',
       );
     } on SubscriptionServiceException catch (e) {
       if (!mounted) return;
@@ -137,7 +137,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     try {
       await _subscriptionService.cancelSubscription(s.id);
       if (!mounted) return;
-      snack(context, 'Cancelled ${s.serviceName}.');
+      snack(context, 'Cancelled ${s.subscriptionName}.');
     } on SubscriptionServiceException catch (e) {
       if (!mounted) return;
       snack(context, e.message);
@@ -150,9 +150,10 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   }
 
   Widget card(SubscriptionRecord s) {
+    final settled = s.isSettledForCurrentCycle;
     final dueSoon = _isDueSoon(s);
     final isBusy = _busySubscriptionId == s.id;
-    final amountPesos = s.amountCentavos / 100.0;
+    final amountPesos = s.paymentAmountCentavos / 100.0;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -167,7 +168,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        s.serviceName,
+                        s.subscriptionName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: ts(14, w: FontWeight.w700),
@@ -204,12 +205,12 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      'Due ${_fmtSubDate(s.nextBillingDate)}',
+                      'Next due ${_fmtSubDate(s.nextDueDate)}',
                       style: ts(12, c: C.bodyText),
                     ),
                   ],
                 ),
-                s.isPaid
+                settled
                     ? const Tag('Paid', bg: C.paidBg, fg: C.paidText)
                     : (dueSoon
                           ? const Tag(
@@ -225,35 +226,33 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
               children: [
                 Expanded(
                   child: Pressable(
-                    onTap: s.isPaid || isBusy
-                        ? () {}
-                        : () => _handleMarkPaid(s),
+                    onTap: settled || isBusy ? () {} : () => _handleMarkPaid(s),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 250),
                       height: 36,
                       decoration: BoxDecoration(
-                        color: s.isPaid ? C.royalPurple : C.lightLavender,
+                        color: settled ? C.royalPurple : C.lightLavender,
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Icon(
-                            s.isPaid
+                            settled
                                 ? Icons.done_all
                                 : (isBusy ? Icons.sync : Icons.check_circle),
                             size: 16,
-                            color: s.isPaid ? Colors.white : C.deepPurple,
+                            color: settled ? Colors.white : C.deepPurple,
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            s.isPaid
+                            settled
                                 ? 'Settled'
                                 : (isBusy ? 'Recording...' : 'Mark as Paid'),
                             style: ts(
                               12,
                               w: FontWeight.w600,
-                              c: s.isPaid ? Colors.white : C.deepPurple,
+                              c: settled ? Colors.white : C.deepPurple,
                             ),
                           ),
                         ],
@@ -341,8 +340,8 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
           0.0,
           (t, s) => t + _monthlyEquivalentPesos(s),
         );
-        final unpaid = all.where((s) => !s.isPaid).toList()
-          ..sort((a, b) => a.nextBillingDate.compareTo(b.nextBillingDate));
+        final unpaid = all.where((s) => !s.isSettledForCurrentCycle).toList()
+          ..sort((a, b) => a.nextDueDate.compareTo(b.nextDueDate));
 
         return ListView(
           padding: const EdgeInsets.all(16),
@@ -438,7 +437,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                                     style: ts(11, c: C.bodyText),
                                   ),
                                   Text(
-                                    '${unpaid.first.serviceName} • ${_pesoSub(unpaid.first.amountCentavos / 100.0)}',
+                                    '${unpaid.first.subscriptionName} • ${_pesoSub(unpaid.first.paymentAmountCentavos / 100.0)}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: ts(
@@ -450,9 +449,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                                 ],
                               ),
                             ),
-                            Tag(
-                              'Due ${_fmtSubDate(unpaid.first.nextBillingDate)}',
-                            ),
+                            Tag('Due ${_fmtSubDate(unpaid.first.nextDueDate)}'),
                           ],
                         ),
                       ),

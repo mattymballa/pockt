@@ -13,6 +13,8 @@ class SavingsServiceException implements Exception {
 }
 
 class SavingsService {
+  static const int _maxBatchWrites = 450;
+
   final FirebaseFirestore _db;
   final FirebaseAuth _auth;
 
@@ -216,18 +218,26 @@ class SavingsService {
         );
   }
 
-  /// Deletes a savings goal and any contribution documents in its subcollection.
+  /// Deletes a savings goal and any contribution documents in its subcollection
+  /// safely within Firestore's 500-write batch limit.
   Future<void> deleteSavingsGoal(String goalId) async {
     try {
       final contributionsSnapshot = await _contributionsRef(goalId).get();
-      final batch = _db.batch();
+      final refsToDelete = <DocumentReference>[
+        for (final doc in contributionsSnapshot.docs) doc.reference,
+        _goalsRef.doc(goalId),
+      ];
 
-      for (final doc in contributionsSnapshot.docs) {
-        batch.delete(doc.reference);
+      for (int i = 0; i < refsToDelete.length; i += _maxBatchWrites) {
+        final batch = _db.batch();
+        final end = (i + _maxBatchWrites < refsToDelete.length)
+            ? i + _maxBatchWrites
+            : refsToDelete.length;
+        for (int j = i; j < end; j++) {
+          batch.delete(refsToDelete[j]);
+        }
+        await batch.commit();
       }
-      batch.delete(_goalsRef.doc(goalId));
-
-      await batch.commit();
     } on FirebaseException catch (e) {
       throw SavingsServiceException(_mapFirestoreError(e));
     }

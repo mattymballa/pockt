@@ -13,6 +13,8 @@ class UtangServiceException implements Exception {
 }
 
 class UtangService {
+  static const int _maxBatchWrites = 450;
+
   static const String typeBorrowed = 'Borrowed';
   static const String typeLent = 'Lent';
 
@@ -130,7 +132,8 @@ class UtangService {
     }
   }
 
-  /// Updates utang metadata and/or total amount while keeping paid amounts intact.
+  /// Updates an active (unsettled) utang record while keeping paid amounts intact.
+  /// Already-paid records cannot be edited to preserve historical payment integrity.
   Future<void> updateUtang({
     required String utangId,
     required String personName,
@@ -168,6 +171,14 @@ class UtangService {
         final oldTotal = (data['totalAmountCentavos'] as num?)?.toInt() ?? 0;
         final oldOutstanding =
             (data['outstandingBalanceCentavos'] as num?)?.toInt() ?? oldTotal;
+        final currentStatus = (data['status'] as String? ?? '').trim();
+
+        if (currentStatus == statusPaid || oldOutstanding <= 0) {
+          throw const UtangServiceException(
+            'Paid utang records cannot be edited.',
+          );
+        }
+
         final paidSoFar = (oldTotal - oldOutstanding).clamp(0, oldTotal);
 
         if (totalAmountCentavos < paidSoFar) {
@@ -280,18 +291,26 @@ class UtangService {
         );
   }
 
-  /// Deletes a utang record and all payments under its subcollection.
+  /// Deletes a utang record and all payments under its subcollection safely
+  /// within Firestore's 500-write batch limit.
   Future<void> deleteUtang(String utangId) async {
     try {
       final paymentsSnapshot = await _paymentsRef(utangId).get();
-      final batch = _db.batch();
+      final refsToDelete = <DocumentReference>[
+        for (final doc in paymentsSnapshot.docs) doc.reference,
+        _utangRef.doc(utangId),
+      ];
 
-      for (final doc in paymentsSnapshot.docs) {
-        batch.delete(doc.reference);
+      for (int i = 0; i < refsToDelete.length; i += _maxBatchWrites) {
+        final batch = _db.batch();
+        final end = (i + _maxBatchWrites < refsToDelete.length)
+            ? i + _maxBatchWrites
+            : refsToDelete.length;
+        for (int j = i; j < end; j++) {
+          batch.delete(refsToDelete[j]);
+        }
+        await batch.commit();
       }
-      batch.delete(_utangRef.doc(utangId));
-
-      await batch.commit();
     } on FirebaseException catch (e) {
       throw UtangServiceException(_mapFirestoreError(e));
     }
