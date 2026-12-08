@@ -1,12 +1,14 @@
-
 import 'package:firebase_auth/firebase_auth.dart';
 
 class AuthService {
-  final FirebaseAuth _firebaseAuth = FirebaseAuth.instance; // Firebase Authentication instance
+  final FirebaseAuth _firebaseAuth =
+      FirebaseAuth.instance; // Firebase Authentication instance
 
-  User? get currentUser => _firebaseAuth.currentUser; // Returns the currently signed-in user, or null if no user is signed in
+  User? get currentUser => _firebaseAuth
+      .currentUser; // Returns the currently signed-in user, or null if no user is signed in
 
-  Stream<User?> get authStateChanges => _firebaseAuth.authStateChanges(); // Listens for login and logout state changes
+  Stream<User?> get authStateChanges => _firebaseAuth
+      .authStateChanges(); // Listens for login and logout state changes
 
   // Registers a new user using email and password
   Future<UserCredential> registerWithEmailAndPassword({

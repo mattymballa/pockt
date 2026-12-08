@@ -8,10 +8,10 @@ class PocktApp extends StatelessWidget {
   const PocktApp({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
-        debugShowCheckedModeBanner: false,
-        title: 'POCKT',
-        theme: buildTheme(),
-        // TODO(BACKEND): if a saved session/token exists, start at MainShell instead.
-        home: const WelcomeScreen(),
-      );
+    debugShowCheckedModeBanner: false,
+    title: 'POCKT',
+    theme: buildTheme(),
+    // TODO(BACKEND): if a saved session/token exists, start at MainShell instead.
+    home: const WelcomeScreen(),
+  );
 }
