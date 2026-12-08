@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1081680221650",
+    "project_id": "pockt-107c0",
+    "storage_bucket": "pockt-107c0.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1081680221650:android:1002a7b7539470b68e640b",
+        "android_client_info": {
+          "package_name": "com.example.pockt"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDr5IdMANDRHLq_hREfNfG3xxxfuJiGeOo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
