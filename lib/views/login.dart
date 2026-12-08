@@ -4,6 +4,7 @@ import 'theme.dart';
 import 'widgets.dart';
 import 'signup.dart';
 import 'main_shell.dart';
+import '../features/auth/services/auth_service.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -15,7 +16,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final email = TextEditingController(), pass = TextEditingController();
   bool show = false, error = false, loading = false;
 
-  Future<void> submit() async {
+    Future<void> submit() async {
     if (email.text.trim().isEmpty || pass.text.isEmpty) {
       setState(() => error = true);
       return;
@@ -24,12 +25,22 @@ class _LoginScreenState extends State<LoginScreen> {
       error = false;
       loading = true;
     });
-    // TODO(BACKEND): verify the credentials here, e.g.
-    //   final ok = await auth.signIn(email.text, pass.text);
-    //   if (!ok) { setState(() { loading = false; error = true; }); return; }
-    //   then store the session/token and load the user's data.
-    // For now ANY non-empty email + password logs in.
-    await Future.delayed(const Duration(milliseconds: 600)); // fake network delay
+
+    try {
+      await AuthService().signInWithEmailAndPassword(
+        email: email.text,
+        password: pass.text,
+      );
+    } catch (e) {
+      debugPrint('Login failed: $e');
+      if (!mounted) return;
+      setState(() {
+        loading = false;
+        error = true;
+      });
+      return;
+    }
+
     if (!mounted) return;
     goHome(context, const MainShell());
   }

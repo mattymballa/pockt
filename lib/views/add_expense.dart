@@ -29,7 +29,7 @@ class _ExpenseDialogState extends State<ExpenseDialog> {
     final title = desc.text.trim();
     final amountValue = value!;
     final centavos = (amountValue * 100).round();
-    final timeLabel = time.format(context);
+    
     final now = DateTime.now();
     final expenseAt = DateTime(now.year, now.month, now.day, time.hour, time.minute);
     final edit = widget.edit;
@@ -38,15 +38,12 @@ class _ExpenseDialogState extends State<ExpenseDialog> {
 
     try {
       if (edit == null) {
-        final id = await ExpenseService().addExpense(
-          amountCentavos: centavos,
+        await ExpenseService().addExpense(         
+           amountCentavos: centavos,
           description: title,
           expenseAt: expenseAt,
         );
-        data.expenses.insert(
-          0,
-          Expense(title, amountValue, timeLabel, id: id, expenseAt: expenseAt),
-        );
+        
       } else {
         // The sample expenses have no ID, so they're only edited locally.
         if (edit.id != null) {

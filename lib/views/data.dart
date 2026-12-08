@@ -180,12 +180,8 @@ class AppData extends ChangeNotifier {
   DateTime next = DateTime.now().add(const Duration(days: 4));
 
   // TODO(BACKEND): query today's expenses (WHERE user_id = ? AND date = today).
-   final expenses = <Expense>[
-    Expense('Jollibee Chickenjoy w/ Rice', 120, '12:45 PM',
-        expenseAt: clockToday('12:45 PM')),
-    Expense('LRT-1 Beep Card Reload', 80, '8:15 AM',
-        expenseAt: clockToday('8:15 AM')),
-  ];
+  final expenses = <Expense>[];     // today
+  final pastExpenses = <Expense>[]; // before today
 
   // TODO(BACKEND): load the user's subscriptions.
   final subs = <Sub>[
@@ -217,15 +213,7 @@ class AppData extends ChangeNotifier {
   // TODO(BACKEND): older expenses / income. Transaction History reads from the
   // transactions table (today's expenses, savings deposits, utang payments and
   // paid subscriptions are already merged in automatically by `transactions`).
-  final archive = <Txn>[
-    Txn('Milk Tea w/ Barkada', 'Expense', -95, _ago(1, 16, 30), TxKind.expense, Icons.fastfood),
-    Txn('Photocopy & Printing', 'Expense', -60, _ago(1, 10, 10), TxKind.expense, Icons.receipt_long),
-    Txn('Jeepney & MRT Fare', 'Expense', -48, _ago(2, 7, 45), TxKind.expense, Icons.directions_subway),
-    Txn('Allowance (Baon)', 'Weekly baon', 5000, _ago(3, 8), TxKind.income, Icons.account_balance_wallet),
-    Txn('Canteen Lunch', 'Expense', -110, _ago(3, 12, 15), TxKind.expense, Icons.fastfood),
-    Txn('Notebook & Pens', 'Expense', -145, _ago(4, 14, 20), TxKind.expense, Icons.receipt_long),
-    Txn('Grab to Campus', 'Expense', -180, _ago(5, 6, 50), TxKind.expense, Icons.directions_subway),
-  ];
+    final archive = <Txn>[];
 
   // Derived values (these formulas can stay in the app or move to the server).
   double get spentToday => expenses.fold(0.0, (s, e) => s + e.amount);
@@ -255,8 +243,8 @@ class AppData extends ChangeNotifier {
   /// bill is reflected in Transaction History automatically.
   /// TODO(BACKEND): replace with a single query on the transactions table.
   List<Txn> get transactions => <Txn>[
-        for (final e in expenses)
-          Txn(e.title, 'Expense', -e.amount, clockToday(e.time), TxKind.expense, Txn.expenseIcon(e.title)),
+        for (final e in [...expenses, ...pastExpenses])
+          Txn(e.title, 'Expense', -e.amount, e.expenseAt, TxKind.expense, Txn.expenseIcon(e.title)),
         for (final g in goals)
           for (final d in g.deposits)
             Txn('Saved to ${g.name}', 'Savings contribution', -d.amount, d.at, TxKind.savings, Icons.savings),

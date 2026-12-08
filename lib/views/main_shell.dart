@@ -1,4 +1,9 @@
 // Main shell: top app bar + animated bottom navigation (used by screens 04, 06, 12)
+import 'dart:async';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'data.dart';
+import '../features/expenses/expenses_record.dart';
+import '../features/expenses/services/expense_service.dart';
 import 'package:flutter/material.dart';
 import 'savings_goal.dart';
 import 'theme.dart';
@@ -17,6 +22,41 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int i = 0;
+    StreamSubscription? expenseSub;
+
+  @override
+  void initState() {
+    super.initState();
+    data.expenses.clear();
+    data.pastExpenses.clear();
+    if (FirebaseAuth.instance.currentUser == null) {
+      debugPrint('No Firebase user, so expenses were not loaded.');
+      return;
+    }
+    expenseSub = ExpenseService().getExpenses().listen((snapshot) {
+      data.expenses.clear();
+      data.pastExpenses.clear();
+      final today = dayOnly(DateTime.now());
+      for (final doc in snapshot.docs) {
+        final r = ExpenseRecord.fromFirestore(doc);
+        final e = Expense(
+          r.description,
+          r.amountCentavos / 100,
+          fmtTime(r.expenseAt),
+          id: r.id,
+          expenseAt: r.expenseAt,
+        );
+        (dayOnly(r.expenseAt) == today ? data.expenses : data.pastExpenses).add(e);
+      }
+      data.update();
+    }, onError: (e) => debugPrint('Load expenses failed: $e'));
+  }
+
+  @override
+  void dispose() {
+    expenseSub?.cancel();
+    super.dispose();
+  }
 
   static const items = [
     [Icons.grid_view, 'Home'],
