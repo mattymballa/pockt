@@ -61,7 +61,10 @@ DateTime _ahead(int days) => dayOnly(DateTime.now()).add(Duration(days: days));
 
 /// Days left in the allowance cycle.
 /// TODO(BACKEND): compute from `AppData.next` (next allowance date) instead of a constant.
-const kDays = 7;
+int get kDays {
+  final d = dayOnly(data.next).difference(dayOnly(DateTime.now())).inDays;
+  return d < 1 ? 1 : d;
+}
 
 class Expense {
   String? id;
@@ -174,8 +177,10 @@ class AppData extends ChangeNotifier {
   String get firstName => name.split(' ').first;
 
   // TODO(BACKEND): allowance settings come from the database (per user).
-  double allowance = 5000;
-  double spentBefore = 1350; // spent earlier in the cycle (before today)
+    double allowance = 0;
+  double get spentBefore => pastExpenses
+      .where((e) => !e.expenseAt.isBefore(dayOnly(start)))
+      .fold(0.0, (s, e) => s + e.amount);
   DateTime start = DateTime.now().subtract(const Duration(days: 3));
   DateTime next = DateTime.now().add(const Duration(days: 4));
 
@@ -217,7 +222,8 @@ class AppData extends ChangeNotifier {
 
   // Derived values (these formulas can stay in the app or move to the server).
   double get spentToday => expenses.fold(0.0, (s, e) => s + e.amount);
-  double get dailyLimit => allowance / kDays;
+    double get dailyLimit =>
+      allowance > spentBefore ? (allowance - spentBefore) / kDays : 0;
   double get remainingToday => dailyLimit - spentToday;
   double get remainingAllowance => allowance - spentBefore - spentToday;
   double get rawPct => dailyLimit == 0 ? 0 : spentToday / dailyLimit;

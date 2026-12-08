@@ -13,6 +13,7 @@ import 'daily_spending_limit.dart';
 import 'profile.dart';
 import 'utang_tracker.dart';
 import 'notifications.dart';
+import '../features/allowance/services/allowance_service.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
@@ -22,7 +23,8 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int i = 0;
-    StreamSubscription? expenseSub;
+  StreamSubscription? expenseSub;
+  StreamSubscription? allowanceSub;
 
   @override
   void initState() {
@@ -33,6 +35,21 @@ class _MainShellState extends State<MainShell> {
       debugPrint('No Firebase user, so expenses were not loaded.');
       return;
     }
+    allowanceSub = AllowanceService().getAllowances().listen((list) {
+      if (list.isEmpty) {
+        data.allowance = 0;
+      } else {
+        list.sort(
+          (a, b) => (b.createdAt ?? DateTime.now()).compareTo(
+            a.createdAt ?? DateTime.now(),
+          ),
+        );
+        data.allowance = list.first.totalAllowanceCentavos / 100;
+        data.start = list.first.startDate;
+        data.next = list.first.endDate;
+      }
+      data.update();
+    }, onError: (e) => debugPrint('Load allowance failed: $e'));
     expenseSub = ExpenseService().getExpenses().listen((snapshot) {
       data.expenses.clear();
       data.pastExpenses.clear();
@@ -46,7 +63,9 @@ class _MainShellState extends State<MainShell> {
           id: r.id,
           expenseAt: r.expenseAt,
         );
-        (dayOnly(r.expenseAt) == today ? data.expenses : data.pastExpenses).add(e);
+        (dayOnly(r.expenseAt) == today ? data.expenses : data.pastExpenses).add(
+          e,
+        );
       }
       data.update();
     }, onError: (e) => debugPrint('Load expenses failed: $e'));
@@ -55,6 +74,7 @@ class _MainShellState extends State<MainShell> {
   @override
   void dispose() {
     expenseSub?.cancel();
+    allowanceSub?.cancel(); // add this
     super.dispose();
   }
 

@@ -56,6 +56,10 @@ String? determinePeriod(DateTime start, DateTime next) {
 
 
   double get v => double.tryParse(amount.text.trim()) ?? 0;
+    int get daysLeft {
+    final d = dayOnly(next).difference(dayOnly(DateTime.now())).inDays;
+    return d < 1 ? 1 : d;
+  }
 
   Future<void> pick(bool isStart) async {
     final d = await showDatePicker(
@@ -180,12 +184,12 @@ Future<void> save() async {
               ]),
               const SizedBox(height: 6),
               Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-                CountUp(v / kDays, style: ts(28, w: FontWeight.w800, c: Colors.white)),
+                CountUp(v / daysLeft, style: ts(28, w: FontWeight.w800, c: Colors.white)),
                 const SizedBox(width: 6),
                 Text('/ day', style: ts(12, c: C.lightLavender)),
               ]),
               const SizedBox(height: 6),
-              Text('Allowance ÷ days remaining ($kDays days left)', style: ts(12, c: C.lightLavender)),
+              Text('Allowance ÷ days remaining ($daysLeft days left)', style: ts(12, c: C.lightLavender)),
             ])),
           ),
           const SizedBox(height: 20),
