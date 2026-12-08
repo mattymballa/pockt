@@ -1,8 +1,8 @@
 
 // 02 - Sign Up
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-
+import 'package:cloud_firestore/cloud_firestore.dart' hide Field;
+import 'package:firebase_auth/firebase_auth.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'login.dart';
