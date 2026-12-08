@@ -18,6 +18,7 @@ class SubscriptionPaymentResult {
   final String serviceName;
   final int amountCentavos;
   final DateTime paidAt;
+  final DateTime nextBillingDate;
 
   const SubscriptionPaymentResult({
     required this.subscriptionId,
@@ -25,6 +26,7 @@ class SubscriptionPaymentResult {
     required this.serviceName,
     required this.amountCentavos,
     required this.paidAt,
+    required this.nextBillingDate,
   });
 }
 
@@ -53,6 +55,37 @@ class SubscriptionService {
 
   CollectionReference _paymentsRef(String subscriptionId) {
     return _subscriptionsRef.doc(subscriptionId).collection('payments');
+  }
+
+  DateTime _rollNextBillingDate(DateTime currentDue, String billingCycle) {
+    switch (billingCycle.trim().toLowerCase()) {
+      case 'weekly':
+        return currentDue.add(const Duration(days: 7));
+      case 'annually':
+      case 'yearly':
+        final nextYear = currentDue.year + 1;
+        final maxDay = DateTime(nextYear, currentDue.month + 1, 0).day;
+        return DateTime(
+          nextYear,
+          currentDue.month,
+          currentDue.day > maxDay ? maxDay : currentDue.day,
+          currentDue.hour,
+          currentDue.minute,
+        );
+      case 'monthly':
+      default:
+        final totalMonths = (currentDue.year * 12 + (currentDue.month - 1)) + 1;
+        final nextYear = totalMonths ~/ 12;
+        final nextMonth = (totalMonths % 12) + 1;
+        final maxDay = DateTime(nextYear, nextMonth + 1, 0).day;
+        return DateTime(
+          nextYear,
+          nextMonth,
+          currentDue.day > maxDay ? maxDay : currentDue.day,
+          currentDue.hour,
+          currentDue.minute,
+        );
+    }
   }
 
   /// Streams all subscriptions for the authenticated user ordered by next billing date.
@@ -183,7 +216,7 @@ class SubscriptionService {
     }
   }
 
-  /// Records a subscription payment in a transaction and marks isPaid = true.
+  /// Records a subscription payment in a transaction and rolls nextBillingDate forward.
   /// Optional [onPaymentRecorded] lets Joriz hook expense creation later once ready.
   Future<SubscriptionPaymentResult> markSubscriptionPaid({
     required String subscriptionId,
@@ -206,21 +239,22 @@ class SubscriptionService {
         final data =
             (snapshot.data() as Map<String, dynamic>?) ?? <String, dynamic>{};
         final isActive = data['isActive'] as bool? ?? true;
-        final isPaid = data['isPaid'] as bool? ?? false;
 
         if (!isActive) {
           throw const SubscriptionServiceException(
             'Cannot record payment for an inactive subscription.',
           );
         }
-        if (isPaid) {
-          throw const SubscriptionServiceException(
-            'This subscription is already marked as paid for the current cycle.',
-          );
-        }
 
         final serviceName = (data['serviceName'] as String? ?? '').trim();
         final amountCentavos = (data['amountCentavos'] as num?)?.toInt() ?? 0;
+        final billingCycle = (data['billingCycle'] as String? ?? 'Monthly')
+            .trim();
+        final rawDue = data['nextBillingDate'];
+        final currentDue = rawDue is Timestamp
+            ? rawDue.toDate()
+            : DateTime.now();
+        final nextDue = _rollNextBillingDate(currentDue, billingCycle);
         final now = DateTime.now();
         final effectivePaidAt = paidAt ?? now;
 
@@ -232,7 +266,8 @@ class SubscriptionService {
         });
 
         transaction.update(subDocRef, <String, dynamic>{
-          'isPaid': true,
+          'isPaid': false,
+          'nextBillingDate': Timestamp.fromDate(nextDue),
           'lastPaidAt': Timestamp.fromDate(effectivePaidAt),
           'updatedAt': Timestamp.fromDate(now),
         });
@@ -243,6 +278,7 @@ class SubscriptionService {
           serviceName: serviceName,
           amountCentavos: amountCentavos,
           paidAt: effectivePaidAt,
+          nextBillingDate: nextDue,
         );
       });
 

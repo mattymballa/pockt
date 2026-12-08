@@ -23,7 +23,8 @@ class AppNotification {
   final Color iconBg;
   final Color iconFg;
   final bool isToday;
-  final int targetTab; // 1 = Spending, 2 = Savings, 3 = Utang, -1 = SubscriptionsScreen
+  final int
+  targetTab; // 1 = Spending, 2 = Savings, 3 = Utang, -1 = SubscriptionsScreen
 
   const AppNotification({
     required this.id,
@@ -78,87 +79,110 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       ..sort((a, b) => a.due.compareTo(b.due));
     for (final s in upcomingSubs) {
       final days = s.due.difference(dayOnly(DateTime.now())).inDays;
-      final dueText = days <= 0 ? 'today' : (days == 1 ? 'tomorrow' : 'in $days days');
-      items.add(AppNotification(
-        id: 'sub_${s.name}',
-        category: NotifCategory.subscriptions,
-        title: '${s.name} auto-debit $dueText',
-        sourceLabel: 'Subscriptions',
-        timeLabel: '10 mins ago',
-        body: '${peso(s.amount)} will be charged on ${fmtDate(s.due)} from your budget.',
-        actionLabel: 'View Subscription',
-        icon: Icons.schedule,
-        accentColor: const Color(0xFFF2B84B),
-        iconBg: C.pendingBg,
-        iconFg: C.pendingIcon,
-        isToday: true,
-        targetTab: -1,
-      ));
+      final dueText = days <= 0
+          ? 'today'
+          : (days == 1 ? 'tomorrow' : 'in $days days');
+      items.add(
+        AppNotification(
+          id: 'sub_${s.name}',
+          category: NotifCategory.subscriptions,
+          title: '${s.name} auto-debit $dueText',
+          sourceLabel: 'Subscriptions',
+          timeLabel: '10 mins ago',
+          body:
+              '${peso(s.amount)} will be charged on ${fmtDate(s.due)} from your budget.',
+          actionLabel: 'View Subscription',
+          icon: Icons.schedule,
+          accentColor: const Color(0xFFF2B84B),
+          iconBg: C.pendingBg,
+          iconFg: C.pendingIcon,
+          isToday: true,
+          targetTab: -1,
+        ),
+      );
     }
 
     // 2. Daily spending cap alert (Today)
     if (data.spentToday > 0) {
       final remaining = data.remainingToday < 0 ? 0.0 : data.remainingToday;
-      items.add(AppNotification(
-        id: 'spending_daily',
-        category: NotifCategory.spending,
-        title: data.rawPct >= 1.0 ? 'Daily Spending Cap Reached' : 'Approaching Daily Spending Cap',
-        sourceLabel: 'Daily Allowance Guard',
-        timeLabel: '2 hours ago',
-        body: "You've spent ${peso(data.spentToday)} today. ${peso(remaining)} remaining.",
-        highlightAmount: peso(data.spentToday),
-        secondaryHighlight: peso(remaining),
-        actionLabel: 'Check Limit',
-        actionIcon: Icons.tune,
-        icon: Icons.speed,
-        accentColor: C.error,
-        iconBg: C.errorBg,
-        iconFg: C.error,
-        isToday: true,
-        targetTab: 1,
-      ));
+      items.add(
+        AppNotification(
+          id: 'spending_daily',
+          category: NotifCategory.spending,
+          title: data.rawPct >= 1.0
+              ? 'Daily Spending Cap Reached'
+              : 'Approaching Daily Spending Cap',
+          sourceLabel: 'Daily Allowance Guard',
+          timeLabel: '2 hours ago',
+          body:
+              "You've spent ${peso(data.spentToday)} today. ${peso(remaining)} remaining.",
+          highlightAmount: peso(data.spentToday),
+          secondaryHighlight: peso(remaining),
+          actionLabel: 'Check Limit',
+          actionIcon: Icons.tune,
+          icon: Icons.speed,
+          accentColor: C.error,
+          iconBg: C.errorBg,
+          iconFg: C.error,
+          isToday: true,
+          targetTab: 1,
+        ),
+      );
     }
 
     // 3. Overdue / active Utang reminders (Today)
-    final overdueUtang = data.activeUtang.where((u) => u.status == UtangStatus.overdue).toList();
+    final overdueUtang = data.activeUtang
+        .where((u) => u.status == UtangStatus.overdue)
+        .toList();
     for (final u in overdueUtang) {
-      items.add(AppNotification(
-        id: 'utang_overdue_${u.person}',
-        category: NotifCategory.utang,
-        title: u.lent ? '${u.person} repayment overdue' : 'Payment to ${u.person} overdue',
-        sourceLabel: 'Barkada Utang',
-        timeLabel: '3 hours ago',
-        body: '${peso(u.balance)} balance was due on ${fmtFull(u.due)}.',
-        actionLabel: 'View Utang',
-        icon: Icons.error,
-        accentColor: C.error,
-        iconBg: C.errorBg,
-        iconFg: C.error,
-        isToday: true,
-        targetTab: 3,
-      ));
+      items.add(
+        AppNotification(
+          id: 'utang_overdue_${u.person}',
+          category: NotifCategory.utang,
+          title: u.lent
+              ? '${u.person} repayment overdue'
+              : 'Payment to ${u.person} overdue',
+          sourceLabel: 'Barkada Utang',
+          timeLabel: '3 hours ago',
+          body: '${peso(u.balance)} balance was due on ${fmtFull(u.due)}.',
+          actionLabel: 'View Utang',
+          icon: Icons.error,
+          accentColor: C.error,
+          iconBg: C.errorBg,
+          iconFg: C.error,
+          isToday: true,
+          targetTab: 3,
+        ),
+      );
     }
 
     // 4. Top active savings goal milestone (Earlier)
     final top = data.topGoal;
     if (top != null) {
-      final lastDeposit = top.deposits.isNotEmpty ? top.deposits.first.amount : top.saved;
-      items.add(AppNotification(
-        id: 'goal_top',
-        category: NotifCategory.savings,
-        title: '${top.name} reached ${(top.pct * 100).round()}%',
-        sourceLabel: 'Goals',
-        timeLabel: top.deposits.isNotEmpty ? '${dayLabel(top.deposits.first.at)} at ${fmtTime(top.deposits.first.at)}' : 'Yesterday',
-        body: 'Your ${peso(lastDeposit)} contribution pushed you toward your ${peso(top.target)} target.',
-        highlightAmount: peso(lastDeposit),
-        actionLabel: 'View Goal',
-        icon: Icons.savings,
-        accentColor: C.royalPurple,
-        iconBg: C.lightLavender,
-        iconFg: C.royalPurple,
-        isToday: false,
-        targetTab: 2,
-      ));
+      final lastDeposit = top.deposits.isNotEmpty
+          ? top.deposits.first.amount
+          : top.saved;
+      items.add(
+        AppNotification(
+          id: 'goal_top',
+          category: NotifCategory.savings,
+          title: '${top.name} reached ${(top.pct * 100).round()}%',
+          sourceLabel: 'Goals',
+          timeLabel: top.deposits.isNotEmpty
+              ? '${dayLabel(top.deposits.first.at)} at ${fmtTime(top.deposits.first.at)}'
+              : 'Yesterday',
+          body:
+              'Your ${peso(lastDeposit)} contribution pushed you toward your ${peso(top.target)} target.',
+          highlightAmount: peso(lastDeposit),
+          actionLabel: 'View Goal',
+          icon: Icons.savings,
+          accentColor: C.royalPurple,
+          iconBg: C.lightLavender,
+          iconFg: C.royalPurple,
+          isToday: false,
+          targetTab: 2,
+        ),
+      );
     }
 
     // 5. Recent utang payment activity (Earlier)
@@ -166,26 +190,28 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (paidRecords.isNotEmpty) {
       final recent = paidRecords.last;
       final lastPay = recent.payments.last;
-      items.add(AppNotification(
-        id: 'utang_settled',
-        category: NotifCategory.utang,
-        title: recent.lent
-            ? '${recent.person} repaid ${peso(lastPay.amount)}'
-            : 'You paid ${recent.person} ${peso(lastPay.amount)}',
-        sourceLabel: 'Ambagan & Utang',
-        timeLabel: '${dayLabel(lastPay.at)} at ${fmtTime(lastPay.at)}',
-        body: recent.isPaid
-            ? '${recent.note} settled in full!'
-            : '${recent.note} updated. Balance down to ${peso(recent.balance)}.',
-        highlightAmount: peso(recent.balance),
-        actionLabel: 'View Utang',
-        icon: Icons.payments,
-        accentColor: C.brightLavender,
-        iconBg: C.lightLavender,
-        iconFg: C.royalPurple,
-        isToday: false,
-        targetTab: 3,
-      ));
+      items.add(
+        AppNotification(
+          id: 'utang_settled',
+          category: NotifCategory.utang,
+          title: recent.lent
+              ? '${recent.person} repaid ${peso(lastPay.amount)}'
+              : 'You paid ${recent.person} ${peso(lastPay.amount)}',
+          sourceLabel: 'Ambagan & Utang',
+          timeLabel: '${dayLabel(lastPay.at)} at ${fmtTime(lastPay.at)}',
+          body: recent.isPaid
+              ? '${recent.note} settled in full!'
+              : '${recent.note} updated. Balance down to ${peso(recent.balance)}.',
+          highlightAmount: peso(recent.balance),
+          actionLabel: 'View Utang',
+          icon: Icons.payments,
+          accentColor: C.brightLavender,
+          iconBg: C.lightLavender,
+          iconFg: C.royalPurple,
+          isToday: false,
+          targetTab: 3,
+        ),
+      );
     }
 
     return items;
@@ -207,7 +233,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       appBar: AppBar(
         leadingWidth: 56,
         leading: const Center(child: RoundBack()),
-        title: Text('Notifications', style: ts(20, w: FontWeight.w700, c: C.midnightPurple)),
+        title: Text(
+          'Notifications',
+          style: ts(20, w: FontWeight.w700, c: C.midnightPurple),
+        ),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 8),
@@ -222,21 +251,30 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         listenable: data,
         builder: (context, _) {
           final allItems = _buildFeed();
-          final unreadTotal = allItems.where((n) => !_readIds.contains(n.id)).length;
+          final unreadTotal = allItems
+              .where((n) => !_readIds.contains(n.id))
+              .length;
           final filtered = _selectedFilter == 'all'
               ? allItems
-              : allItems.where((n) => n.category.name == _selectedFilter).toList();
+              : allItems
+                    .where((n) => n.category.name == _selectedFilter)
+                    .toList();
 
           final todayItems = filtered.where((n) => n.isToday).toList();
           final earlierItems = filtered.where((n) => !n.isToday).toList();
-          final todayUnread = todayItems.where((n) => !_readIds.contains(n.id)).length;
+          final todayUnread = todayItems
+              .where((n) => !_readIds.contains(n.id))
+              .length;
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
               // Action Bar: Unread summary + Mark all as read
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
                 decoration: BoxDecoration(
                   color: C.chipBg,
                   borderRadius: BorderRadius.circular(16),
@@ -251,14 +289,22 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           width: 10,
                           height: 10,
                           decoration: BoxDecoration(
-                            color: unreadTotal > 0 ? C.royalPurple : C.mutedPurple,
+                            color: unreadTotal > 0
+                                ? C.royalPurple
+                                : C.mutedPurple,
                             shape: BoxShape.circle,
                           ),
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          unreadTotal == 0 ? '0 unread notifications' : '$unreadTotal unread',
-                          style: ts(14, w: FontWeight.w600, c: unreadTotal > 0 ? C.royalPurple : C.bodyText),
+                          unreadTotal == 0
+                              ? '0 unread notifications'
+                              : '$unreadTotal unread',
+                          style: ts(
+                            14,
+                            w: FontWeight.w600,
+                            c: unreadTotal > 0 ? C.royalPurple : C.bodyText,
+                          ),
                         ),
                       ],
                     ),
@@ -271,19 +317,32 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                   _readIds.add(item.id);
                                 }
                               });
-                              snack(context, 'All notifications marked as read');
+                              snack(
+                                context,
+                                'All notifications marked as read',
+                              );
                             },
                       child: Row(
                         children: [
                           Icon(
                             unreadTotal == 0 ? Icons.check : Icons.done_all,
                             size: 16,
-                            color: unreadTotal == 0 ? C.mutedPurple : C.royalPurple,
+                            color: unreadTotal == 0
+                                ? C.mutedPurple
+                                : C.royalPurple,
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            unreadTotal == 0 ? 'All caught up' : 'Mark all as read',
-                            style: ts(12, w: FontWeight.w600, c: unreadTotal == 0 ? C.mutedPurple : C.royalPurple),
+                            unreadTotal == 0
+                                ? 'All caught up'
+                                : 'Mark all as read',
+                            style: ts(
+                              12,
+                              w: FontWeight.w600,
+                              c: unreadTotal == 0
+                                  ? C.mutedPurple
+                                  : C.royalPurple,
+                            ),
                           ),
                         ],
                       ),
@@ -299,7 +358,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: _filters.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 6),
+                  separatorBuilder: (_, _) => const SizedBox(width: 6),
                   itemBuilder: (_, idx) {
                     final (key, label) = _filters[idx];
                     final active = _selectedFilter == key;
@@ -307,18 +366,33 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       onTap: () => setState(() => _selectedFilter = key),
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 200),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 7,
+                        ),
                         decoration: BoxDecoration(
                           color: active ? C.royalPurple : C.chipBg,
                           borderRadius: BorderRadius.circular(999),
-                          border: active ? null : Border.all(color: C.lightLavender),
+                          border: active
+                              ? null
+                              : Border.all(color: C.lightLavender),
                           boxShadow: active
-                              ? [BoxShadow(color: C.royalPurple.withOpacity(.22), blurRadius: 8, offset: const Offset(0, 3))]
+                              ? [
+                                  BoxShadow(
+                                    color: C.royalPurple.withValues(alpha: .22),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ]
                               : null,
                         ),
                         child: Text(
                           label,
-                          style: ts(12, w: FontWeight.w600, c: active ? Colors.white : C.bodyText),
+                          style: ts(
+                            12,
+                            w: FontWeight.w600,
+                            c: active ? Colors.white : C.bodyText,
+                          ),
                         ),
                       ),
                     );
@@ -331,12 +405,23 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               if (filtered.isEmpty)
                 FadeSlide(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 16),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 40,
+                      horizontal: 16,
+                    ),
                     child: Column(
                       children: [
-                        const Dot(Icons.notifications_paused, size: 64, bg: C.chipBg, fg: C.mutedPurple),
+                        const Dot(
+                          Icons.notifications_paused,
+                          size: 64,
+                          bg: C.chipBg,
+                          fg: C.mutedPurple,
+                        ),
                         const SizedBox(height: 14),
-                        Text('All quiet here!', style: ts(20, w: FontWeight.w600, c: C.royalPurple)),
+                        Text(
+                          'All quiet here!',
+                          style: ts(20, w: FontWeight.w600, c: C.royalPurple),
+                        ),
                         const SizedBox(height: 6),
                         Text(
                           "No updates under this category right now. You're completely up to date with your allowances and reminders.",
@@ -347,12 +432,22 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         Pressable(
                           onTap: () => setState(() => _selectedFilter = 'all'),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 10,
+                            ),
                             decoration: BoxDecoration(
                               color: C.royalPurple,
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: Text('View All Notifications', style: ts(12, w: FontWeight.w600, c: Colors.white)),
+                            child: Text(
+                              'View All Notifications',
+                              style: ts(
+                                12,
+                                w: FontWeight.w600,
+                                c: Colors.white,
+                              ),
+                            ),
                           ),
                         ),
                       ],
@@ -365,8 +460,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Today', style: ts(20, w: FontWeight.w700, c: C.midnightPurple)),
-                    if (todayUnread > 0) Tag('$todayUnread unread', bg: C.errorBg, fg: C.error),
+                    Text(
+                      'Today',
+                      style: ts(20, w: FontWeight.w700, c: C.midnightPurple),
+                    ),
+                    if (todayUnread > 0)
+                      Tag('$todayUnread unread', bg: C.errorBg, fg: C.error),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -378,7 +477,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       child: _NotifCard(
                         item: todayItems[idx],
                         unread: !_readIds.contains(todayItems[idx].id),
-                        onTapCard: () => setState(() => _readIds.add(todayItems[idx].id)),
+                        onTapCard: () =>
+                            setState(() => _readIds.add(todayItems[idx].id)),
                         onTapAction: () => _handleAction(todayItems[idx]),
                       ),
                     ),
@@ -391,8 +491,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Earlier', style: ts(20, w: FontWeight.w700, c: C.midnightPurple)),
-                    Text('Historical updates', style: ts(12, w: FontWeight.w400, c: C.mutedPurple)),
+                    Text(
+                      'Earlier',
+                      style: ts(20, w: FontWeight.w700, c: C.midnightPurple),
+                    ),
+                    Text(
+                      'Historical updates',
+                      style: ts(12, w: FontWeight.w400, c: C.mutedPurple),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -404,7 +510,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       child: _NotifCard(
                         item: earlierItems[idx],
                         unread: !_readIds.contains(earlierItems[idx].id),
-                        onTapCard: () => setState(() => _readIds.add(earlierItems[idx].id)),
+                        onTapCard: () =>
+                            setState(() => _readIds.add(earlierItems[idx].id)),
                         onTapAction: () => _handleAction(earlierItems[idx]),
                       ),
                     ),
@@ -441,7 +548,13 @@ class _NotifCard extends StatelessWidget {
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: C.lightLavender),
-          boxShadow: [BoxShadow(color: C.chipText.withOpacity(.06), blurRadius: 16, offset: const Offset(0, 4))],
+          boxShadow: [
+            BoxShadow(
+              color: C.chipText.withValues(alpha: .06),
+              blurRadius: 16,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(16),
@@ -460,7 +573,10 @@ class _NotifCard extends StatelessWidget {
                         Container(
                           width: 40,
                           height: 40,
-                          decoration: BoxDecoration(color: item.iconBg, shape: BoxShape.circle),
+                          decoration: BoxDecoration(
+                            color: item.iconBg,
+                            shape: BoxShape.circle,
+                          ),
                           child: Icon(item.icon, size: 20, color: item.iconFg),
                         ),
                         const SizedBox(width: 14),
@@ -476,7 +592,11 @@ class _NotifCard extends StatelessWidget {
                                       item.title,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: ts(16, w: FontWeight.w600, c: C.midnightPurple),
+                                      style: ts(
+                                        16,
+                                        w: FontWeight.w600,
+                                        c: C.midnightPurple,
+                                      ),
                                     ),
                                   ),
                                   if (unread) ...[
@@ -485,7 +605,10 @@ class _NotifCard extends StatelessWidget {
                                       width: 8,
                                       height: 8,
                                       margin: const EdgeInsets.only(top: 5),
-                                      decoration: const BoxDecoration(color: C.royalPurple, shape: BoxShape.circle),
+                                      decoration: const BoxDecoration(
+                                        color: C.royalPurple,
+                                        shape: BoxShape.circle,
+                                      ),
                                     ),
                                   ],
                                 ],
@@ -493,33 +616,60 @@ class _NotifCard extends StatelessWidget {
                               const SizedBox(height: 2),
                               Text(
                                 '${item.timeLabel} • ${item.sourceLabel}',
-                                style: ts(11, w: FontWeight.w700, c: C.mutedPurple),
+                                style: ts(
+                                  11,
+                                  w: FontWeight.w700,
+                                  c: C.mutedPurple,
+                                ),
                               ),
                               const SizedBox(height: 8),
                               Text(
                                 item.body,
-                                style: ts(14, w: FontWeight.w400, c: C.bodyText),
+                                style: ts(
+                                  14,
+                                  w: FontWeight.w400,
+                                  c: C.bodyText,
+                                ),
                               ),
                               const SizedBox(height: 12),
                               Pressable(
                                 onTap: onTapAction,
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 8,
+                                  ),
                                   decoration: BoxDecoration(
-                                    color: isPrimaryCta ? C.royalPurple : C.chipBg,
+                                    color: isPrimaryCta
+                                        ? C.royalPurple
+                                        : C.chipBg,
                                     borderRadius: BorderRadius.circular(12),
-                                    border: isPrimaryCta ? null : Border.all(color: C.lightLavender),
+                                    border: isPrimaryCta
+                                        ? null
+                                        : Border.all(color: C.lightLavender),
                                   ),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       if (item.actionIcon != null) ...[
-                                        Icon(item.actionIcon, size: 16, color: isPrimaryCta ? Colors.white : C.royalPurple),
+                                        Icon(
+                                          item.actionIcon,
+                                          size: 16,
+                                          color: isPrimaryCta
+                                              ? Colors.white
+                                              : C.royalPurple,
+                                        ),
                                         const SizedBox(width: 6),
                                       ],
                                       Text(
                                         item.actionLabel,
-                                        style: ts(12, w: FontWeight.w600, c: isPrimaryCta ? Colors.white : C.royalPurple),
+                                        style: ts(
+                                          12,
+                                          w: FontWeight.w600,
+                                          c: isPrimaryCta
+                                              ? Colors.white
+                                              : C.royalPurple,
+                                        ),
                                       ),
                                     ],
                                   ),

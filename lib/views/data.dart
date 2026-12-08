@@ -8,8 +8,29 @@ import 'package:flutter/material.dart';
 // `data.update()` after changing something, so swapping the source is easy.
 // ─────────────────────────────────────────────────────────────
 
-const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const _months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+const weekdays = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
 String fmtDate(DateTime d) => '${_months[d.month - 1]} ${d.day}';
 
 String peso(double v) =>
@@ -81,8 +102,11 @@ class Sub {
   }
   bool get paid => paidOn != null;
   set paid(bool v) => paidOn = v ? DateTime.now() : null;
-  String get unit => cycle == 'Weekly' ? '/ wk' : (cycle == 'Monthly' ? '/ mo' : '/ yr');
-  double get monthly => cycle == 'Weekly' ? amount * 4 : (cycle == 'Monthly' ? amount : amount / 12);
+  String get unit =>
+      cycle == 'Weekly' ? '/ wk' : (cycle == 'Monthly' ? '/ mo' : '/ yr');
+  double get monthly => cycle == 'Weekly'
+      ? amount * 4
+      : (cycle == 'Monthly' ? amount : amount / 12);
   bool get dueSoon => !paid && due.difference(DateTime.now()).inDays <= 7;
 }
 
@@ -100,11 +124,20 @@ class Goal {
   DateTime due;
   DateTime? completedOn;
   final deposits = <Deposit>[];
-  Goal(this.name, this.category, this.icon, this.saved, this.target, this.due, {this.completedOn});
+  Goal(
+    this.name,
+    this.category,
+    this.icon,
+    this.saved,
+    this.target,
+    this.due, {
+    this.completedOn,
+  });
 
   bool get done => saved >= target - .005;
   double get remaining => done ? 0 : target - saved;
-  double get pct => target <= 0 ? 0.0 : (saved / target).clamp(0.0, 1.0).toDouble();
+  double get pct =>
+      target <= 0 ? 0.0 : (saved / target).clamp(0.0, 1.0).toDouble();
   int get daysLeft => dayOnly(due).difference(dayOnly(DateTime.now())).inDays;
 }
 
@@ -128,14 +161,24 @@ class Utang {
   double get paid => payments.fold(0.0, (s, p) => s + p.amount);
   double get balance => original - paid < 0 ? 0.0 : original - paid;
   bool get isPaid => balance <= .005;
-  DateTime? get settledOn => isPaid && payments.isNotEmpty ? payments.last.at : null;
-  UtangStatus get status =>
-      isPaid ? UtangStatus.paid : (dayOnly(due).isBefore(dayOnly(DateTime.now())) ? UtangStatus.overdue : UtangStatus.pending);
+  DateTime? get settledOn =>
+      isPaid && payments.isNotEmpty ? payments.last.at : null;
+  UtangStatus get status => isPaid
+      ? UtangStatus.paid
+      : (dayOnly(due).isBefore(dayOnly(DateTime.now()))
+            ? UtangStatus.overdue
+            : UtangStatus.pending);
 
   String get initials {
-    final p = person.trim().split(RegExp(r'\s+')).where((x) => x.isNotEmpty).toList();
+    final p = person
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((x) => x.isNotEmpty)
+        .toList();
     if (p.isEmpty) return '?';
-    return p.length == 1 ? p.first[0].toUpperCase() : (p.first[0] + p.last[0]).toUpperCase();
+    return p.length == 1
+        ? p.first[0].toUpperCase()
+        : (p.first[0] + p.last[0]).toUpperCase();
   }
 }
 
@@ -152,17 +195,47 @@ class Txn {
 
   static IconData expenseIcon(String title) {
     final t = title.toLowerCase();
-    if (['lrt', 'mrt', 'beep', 'fare', 'jeep', 'grab', 'bus'].any(t.contains)) return Icons.directions_subway;
-    if (['jollibee', 'lunch', 'kain', 'tea', 'coffee', 'rice', 'food', 'meal', 'snack', 'canteen'].any(t.contains)) return Icons.fastfood;
+    if (['lrt', 'mrt', 'beep', 'fare', 'jeep', 'grab', 'bus'].any(t.contains)) {
+      return Icons.directions_subway;
+    }
+    if ([
+      'jollibee',
+      'lunch',
+      'kain',
+      'tea',
+      'coffee',
+      'rice',
+      'food',
+      'meal',
+      'snack',
+      'canteen',
+    ].any(t.contains)) {
+      return Icons.fastfood;
+    }
     return Icons.receipt_long;
   }
 }
 
 class AppData extends ChangeNotifier {
-  // TODO(BACKEND): fill from the logged-in user's profile.
-  String name = 'Chloe Bernardo';
-  String email = 'chloe.bernardo@ust.edu.ph';
-  String get firstName => name.split(' ').first;
+  String name = '';
+  String email = '';
+  String get firstName {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return 'Student';
+    return trimmed.split(RegExp(r'\s+')).first;
+  }
+
+  void setUserProfile({required String userName, required String userEmail}) {
+    name = userName.trim();
+    email = userEmail.trim();
+    notifyListeners();
+  }
+
+  void clearUserProfile() {
+    name = '';
+    email = '';
+    notifyListeners();
+  }
 
   // TODO(BACKEND): allowance settings come from the database (per user).
   double allowance = 5000;
@@ -178,42 +251,136 @@ class AppData extends ChangeNotifier {
 
   // TODO(BACKEND): load the user's subscriptions.
   final subs = <Sub>[
-    Sub('Spotify Student Plan', 149, 'Monthly', DateTime.now().add(const Duration(days: 2))),
-    Sub('Canva Pro Student', 1490, 'Annually', DateTime.now().add(const Duration(days: 12))),
-    Sub('Apple iCloud+ Storage', 49, 'Monthly', DateTime.now().add(const Duration(days: 19))),
-    Sub('ChatGPT Shared w/ Blockmates', 35, 'Weekly', DateTime.now().add(const Duration(days: 22))),
+    Sub(
+      'Spotify Student Plan',
+      149,
+      'Monthly',
+      DateTime.now().add(const Duration(days: 2)),
+    ),
+    Sub(
+      'Canva Pro Student',
+      1490,
+      'Annually',
+      DateTime.now().add(const Duration(days: 12)),
+    ),
+    Sub(
+      'Apple iCloud+ Storage',
+      49,
+      'Monthly',
+      DateTime.now().add(const Duration(days: 19)),
+    ),
+    Sub(
+      'ChatGPT Shared w/ Blockmates',
+      35,
+      'Weekly',
+      DateTime.now().add(const Duration(days: 22)),
+    ),
   ];
 
   // TODO(BACKEND): load the user's savings goals (and their deposit history).
   final goals = <Goal>[
-    Goal('ELYU 2027', 'Barkada & Trip', Icons.beach_access, 9500, 15000, _ahead(52))
-      ..deposits.addAll([Deposit(500, _ago(2, 18)), Deposit(1000, _ago(9, 9, 30))]),
-    Goal('Concert Ticket w/ Barkada', 'Events & Life', Icons.confirmation_number, 3250, 4500, _ahead(27))
-      ..deposits.add(Deposit(750, _ago(5, 20))),
+    Goal(
+        'ELYU 2027',
+        'Barkada & Trip',
+        Icons.beach_access,
+        9500,
+        15000,
+        _ahead(52),
+      )
+      ..deposits.addAll([
+        Deposit(500, _ago(2, 18)),
+        Deposit(1000, _ago(9, 9, 30)),
+      ]),
+    Goal(
+      'Concert Ticket w/ Barkada',
+      'Events & Life',
+      Icons.confirmation_number,
+      3250,
+      4500,
+      _ahead(27),
+    )..deposits.add(Deposit(750, _ago(5, 20))),
     Goal('Emergency Fund', 'Safety Net', Icons.shield, 1000, 5000, _ahead(80))
       ..deposits.add(Deposit(250, _ago(1, 19, 30))),
-    Goal('Thesis Laptop Fund', 'Acad & Gear', Icons.laptop_mac, 28000, 28000, _ago(50), completedOn: _ago(50, 10))
-      ..deposits.add(Deposit(2000, _ago(52, 11))),
+    Goal(
+      'Thesis Laptop Fund',
+      'Acad & Gear',
+      Icons.laptop_mac,
+      28000,
+      28000,
+      _ago(50),
+      completedOn: _ago(50, 10),
+    )..deposits.add(Deposit(2000, _ago(52, 11))),
   ];
 
   // TODO(BACKEND): load the user's utang / inutang records and their payments.
   final utang = <Utang>[
-    Utang('Ludwig Calayo', true, 'Thesis Book & Printing', 500, _ago(4))..payments.add(UtangPayment(200, _ago(10, 14))),
+    Utang('Ludwig Calayo', true, 'Thesis Book & Printing', 500, _ago(4))
+      ..payments.add(UtangPayment(200, _ago(10, 14))),
     Utang('Cedrick Eusebio', false, 'Classmate / Barkada', 300, _ahead(8)),
-    Utang('Matt Ymballa', true, 'Milk Tea Treat', 120, _ago(9))..payments.add(UtangPayment(120, _ago(6, 13))),
+    Utang('Matt Ymballa', true, 'Milk Tea Treat', 120, _ago(9))
+      ..payments.add(UtangPayment(120, _ago(6, 13))),
   ];
 
   // TODO(BACKEND): older expenses / income. Transaction History reads from the
   // transactions table (today's expenses, savings deposits, utang payments and
   // paid subscriptions are already merged in automatically by `transactions`).
   final archive = <Txn>[
-    Txn('Milk Tea w/ Barkada', 'Expense', -95, _ago(1, 16, 30), TxKind.expense, Icons.fastfood),
-    Txn('Photocopy & Printing', 'Expense', -60, _ago(1, 10, 10), TxKind.expense, Icons.receipt_long),
-    Txn('Jeepney & MRT Fare', 'Expense', -48, _ago(2, 7, 45), TxKind.expense, Icons.directions_subway),
-    Txn('Allowance (Baon)', 'Weekly baon', 5000, _ago(3, 8), TxKind.income, Icons.account_balance_wallet),
-    Txn('Canteen Lunch', 'Expense', -110, _ago(3, 12, 15), TxKind.expense, Icons.fastfood),
-    Txn('Notebook & Pens', 'Expense', -145, _ago(4, 14, 20), TxKind.expense, Icons.receipt_long),
-    Txn('Grab to Campus', 'Expense', -180, _ago(5, 6, 50), TxKind.expense, Icons.directions_subway),
+    Txn(
+      'Milk Tea w/ Barkada',
+      'Expense',
+      -95,
+      _ago(1, 16, 30),
+      TxKind.expense,
+      Icons.fastfood,
+    ),
+    Txn(
+      'Photocopy & Printing',
+      'Expense',
+      -60,
+      _ago(1, 10, 10),
+      TxKind.expense,
+      Icons.receipt_long,
+    ),
+    Txn(
+      'Jeepney & MRT Fare',
+      'Expense',
+      -48,
+      _ago(2, 7, 45),
+      TxKind.expense,
+      Icons.directions_subway,
+    ),
+    Txn(
+      'Allowance (Baon)',
+      'Weekly baon',
+      5000,
+      _ago(3, 8),
+      TxKind.income,
+      Icons.account_balance_wallet,
+    ),
+    Txn(
+      'Canteen Lunch',
+      'Expense',
+      -110,
+      _ago(3, 12, 15),
+      TxKind.expense,
+      Icons.fastfood,
+    ),
+    Txn(
+      'Notebook & Pens',
+      'Expense',
+      -145,
+      _ago(4, 14, 20),
+      TxKind.expense,
+      Icons.receipt_long,
+    ),
+    Txn(
+      'Grab to Campus',
+      'Expense',
+      -180,
+      _ago(5, 6, 50),
+      TxKind.expense,
+      Icons.directions_subway,
+    ),
   ];
 
   // Derived values (these formulas can stay in the app or move to the server).
@@ -224,42 +391,90 @@ class AppData extends ChangeNotifier {
   double get rawPct => dailyLimit == 0 ? 0 : spentToday / dailyLimit;
 
   // ── Savings ──
-  List<Goal> get activeGoals => goals.where((g) => !g.done).toList()..sort((a, b) => a.due.compareTo(b.due));
+  List<Goal> get activeGoals =>
+      goals.where((g) => !g.done).toList()
+        ..sort((a, b) => a.due.compareTo(b.due));
   List<Goal> get sortedGoals => [...activeGoals, ...goals.where((g) => g.done)];
   Goal? get topGoal => activeGoals.isEmpty ? null : activeGoals.first;
   double get goalsSaved => activeGoals.fold(0.0, (s, g) => s + g.saved);
   double get goalsTarget => activeGoals.fold(0.0, (s, g) => s + g.target);
   double get savedThisWeek {
     final cut = DateTime.now().subtract(const Duration(days: 7));
-    return goals.fold(0.0, (s, g) => s + g.deposits.where((d) => d.at.isAfter(cut)).fold(0.0, (a, d) => a + d.amount));
+    return goals.fold(
+      0.0,
+      (s, g) =>
+          s +
+          g.deposits
+              .where((d) => d.at.isAfter(cut))
+              .fold(0.0, (a, d) => a + d.amount),
+    );
   }
 
   // ── Utang ──
   List<Utang> get activeUtang => utang.where((u) => !u.isPaid).toList();
-  double get toCollect => activeUtang.where((u) => u.lent).fold(0.0, (s, u) => s + u.balance); // Maniningil
-  double get toPay => activeUtang.where((u) => !u.lent).fold(0.0, (s, u) => s + u.balance); // Babayaran
+  double get toCollect => activeUtang
+      .where((u) => u.lent)
+      .fold(0.0, (s, u) => s + u.balance); // Maniningil
+  double get toPay => activeUtang
+      .where((u) => !u.lent)
+      .fold(0.0, (s, u) => s + u.balance); // Babayaran
 
   /// Everything that moved money, newest first. Built from the other lists so
   /// editing/deleting an expense, depositing to a goal, paying utang or paying a
   /// bill is reflected in Transaction History automatically.
   /// TODO(BACKEND): replace with a single query on the transactions table.
   List<Txn> get transactions => <Txn>[
-        for (final e in expenses)
-          Txn(e.title, 'Expense', -e.amount, clockToday(e.time), TxKind.expense, Txn.expenseIcon(e.title)),
-        for (final g in goals)
-          for (final d in g.deposits)
-            Txn('Saved to ${g.name}', 'Savings contribution', -d.amount, d.at, TxKind.savings, Icons.savings),
-        for (final u in utang)
-          for (final p in u.payments)
-            if (u.lent)
-              Txn('Payment from ${u.person}', 'Utang repaid', p.amount, p.at, TxKind.utang, Icons.payments)
-            else
-              Txn('Paid ${u.person}', 'Inutang payment', -p.amount, p.at, TxKind.utang, Icons.call_made),
-        for (final s in subs)
-          if (s.paidOn != null)
-            Txn(s.name, 'Subscription • ${s.cycle}', -s.amount, s.paidOn!, TxKind.subscription, Icons.credit_card),
-        ...archive,
-      ]..sort((a, b) => b.at.compareTo(a.at));
+    for (final e in expenses)
+      Txn(
+        e.title,
+        'Expense',
+        -e.amount,
+        clockToday(e.time),
+        TxKind.expense,
+        Txn.expenseIcon(e.title),
+      ),
+    for (final g in goals)
+      for (final d in g.deposits)
+        Txn(
+          'Saved to ${g.name}',
+          'Savings contribution',
+          -d.amount,
+          d.at,
+          TxKind.savings,
+          Icons.savings,
+        ),
+    for (final u in utang)
+      for (final p in u.payments)
+        if (u.lent)
+          Txn(
+            'Payment from ${u.person}',
+            'Utang repaid',
+            p.amount,
+            p.at,
+            TxKind.utang,
+            Icons.payments,
+          )
+        else
+          Txn(
+            'Paid ${u.person}',
+            'Inutang payment',
+            -p.amount,
+            p.at,
+            TxKind.utang,
+            Icons.call_made,
+          ),
+    for (final s in subs)
+      if (s.paidOn != null)
+        Txn(
+          s.name,
+          'Subscription • ${s.cycle}',
+          -s.amount,
+          s.paidOn!,
+          TxKind.subscription,
+          Icons.credit_card,
+        ),
+    ...archive,
+  ]..sort((a, b) => b.at.compareTo(a.at));
 
   void update() => notifyListeners();
 }

@@ -31,18 +31,23 @@ class UtangColors {
 typedef C = UtangColors;
 
 /// Plus Jakarta Sans text style helper.
-TextStyle ts(double size, {FontWeight w = FontWeight.w500, Color c = C.midnightPurple}) =>
-    GoogleFonts.plusJakartaSans(fontSize: size, fontWeight: w, color: c);
+TextStyle ts(
+  double size, {
+  FontWeight w = FontWeight.w500,
+  Color c = C.midnightPurple,
+}) => GoogleFonts.plusJakartaSans(fontSize: size, fontWeight: w, color: c);
 
 ThemeData buildTheme() => ThemeData(
-      useMaterial3: true,
-      scaffoldBackgroundColor: C.background,
-      colorScheme: ColorScheme.fromSeed(seedColor: C.royalPurple).copyWith(primary: C.royalPurple, surface: C.background),
-      textTheme: GoogleFonts.plusJakartaSansTextTheme(),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: C.background,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        foregroundColor: C.midnightPurple,
-      ),
-    );
+  useMaterial3: true,
+  scaffoldBackgroundColor: C.background,
+  colorScheme: ColorScheme.fromSeed(
+    seedColor: C.royalPurple,
+  ).copyWith(primary: C.royalPurple, surface: C.background),
+  textTheme: GoogleFonts.plusJakartaSansTextTheme(),
+  appBarTheme: const AppBarTheme(
+    backgroundColor: C.background,
+    elevation: 0,
+    scrolledUnderElevation: 0,
+    foregroundColor: C.midnightPurple,
+  ),
+);

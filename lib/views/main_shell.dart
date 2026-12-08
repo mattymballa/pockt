@@ -74,7 +74,7 @@ class _MainShellState extends State<MainShell> {
           border: const Border(top: BorderSide(color: C.lightLavender)),
           boxShadow: [
             BoxShadow(
-              color: C.deepPurple.withOpacity(.06),
+              color: C.deepPurple.withValues(alpha: .06),
               blurRadius: 20,
               offset: const Offset(0, -4),
             ),
