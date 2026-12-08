@@ -59,12 +59,22 @@ class SubscriptionService {
     return _subscriptionsRef.doc(subscriptionId).collection('payments');
   }
 
-  DateTime _rollNextDueDate(DateTime currentDue, String billingCycle) {
-    switch (billingCycle.trim().toLowerCase()) {
-      case 'weekly':
+  String _requireValidBillingCycle(String billingCycle) {
+    final normalized = SubscriptionRecord.normalizeBillingCycle(billingCycle);
+    if (normalized == null) {
+      throw const SubscriptionServiceException(
+        'Billing cycle must be Weekly, Monthly, or Annually.',
+      );
+    }
+    return normalized;
+  }
+
+  // TODO: Confirm multi-cycle overdue rollover behavior before changing this.
+  DateTime _rollNextDueDate(DateTime currentDue, String validatedCycle) {
+    switch (validatedCycle) {
+      case 'Weekly':
         return currentDue.add(const Duration(days: 7));
-      case 'annually':
-      case 'yearly':
+      case 'Annually':
         final nextYear = currentDue.year + 1;
         final maxDay = DateTime(nextYear, currentDue.month + 1, 0).day;
         return DateTime(
@@ -74,8 +84,7 @@ class SubscriptionService {
           currentDue.hour,
           currentDue.minute,
         );
-      case 'monthly':
-      default:
+      case 'Monthly':
         final totalMonths = (currentDue.year * 12 + (currentDue.month - 1)) + 1;
         final nextYear = totalMonths ~/ 12;
         final nextMonth = (totalMonths % 12) + 1;
@@ -86,6 +95,10 @@ class SubscriptionService {
           currentDue.day > maxDay ? maxDay : currentDue.day,
           currentDue.hour,
           currentDue.minute,
+        );
+      default:
+        throw const SubscriptionServiceException(
+          'Billing cycle must be Weekly, Monthly, or Annually.',
         );
     }
   }
@@ -121,16 +134,11 @@ class SubscriptionService {
     required DateTime nextDueDate,
   }) async {
     final trimmedName = subscriptionName.trim();
-    final trimmedCycle = billingCycle.trim();
+    final validCycle = _requireValidBillingCycle(billingCycle);
 
     if (trimmedName.isEmpty) {
       throw const SubscriptionServiceException(
         'Please enter a subscription name.',
-      );
-    }
-    if (trimmedCycle.isEmpty) {
-      throw const SubscriptionServiceException(
-        'Please select or enter a billing cycle.',
       );
     }
     if (paymentAmountCentavos <= 0) {
@@ -144,7 +152,7 @@ class SubscriptionService {
       final docRef = await _subscriptionsRef.add(<String, dynamic>{
         'subscriptionName': trimmedName,
         'paymentAmountCentavos': paymentAmountCentavos,
-        'billingCycle': trimmedCycle,
+        'billingCycle': validCycle,
         'nextDueDate': Timestamp.fromDate(nextDueDate),
         'isActive': true,
         'isPaid': false,
@@ -169,16 +177,11 @@ class SubscriptionService {
     bool resetPaidForNewCycle = false,
   }) async {
     final trimmedName = subscriptionName.trim();
-    final trimmedCycle = billingCycle.trim();
+    final validCycle = _requireValidBillingCycle(billingCycle);
 
     if (trimmedName.isEmpty) {
       throw const SubscriptionServiceException(
         'Please enter a subscription name.',
-      );
-    }
-    if (trimmedCycle.isEmpty) {
-      throw const SubscriptionServiceException(
-        'Please select or enter a billing cycle.',
       );
     }
     if (paymentAmountCentavos <= 0) {
@@ -192,7 +195,7 @@ class SubscriptionService {
       final updates = <String, dynamic>{
         'subscriptionName': trimmedName,
         'paymentAmountCentavos': paymentAmountCentavos,
-        'billingCycle': trimmedCycle,
+        'billingCycle': validCycle,
         'nextDueDate': Timestamp.fromDate(nextDueDate),
         'isActive': isActive,
         'updatedAt': Timestamp.fromDate(DateTime.now()),
@@ -220,6 +223,9 @@ class SubscriptionService {
 
   /// Records a subscription payment in a transaction, sets isPaid = true for the
   /// settled cycle, and rolls nextDueDate forward to the next billing cycle.
+  ///
+  /// Note: Expense integration via [onPaymentRecorded] is held off until Joriz
+  /// adds custom expense ID support in ExpenseService.
   Future<SubscriptionPaymentResult> markSubscriptionPaid({
     required String subscriptionId,
     DateTime? paidAt,
@@ -273,9 +279,10 @@ class SubscriptionService {
             ((data['paymentAmountCentavos'] ?? data['amountCentavos']) as num?)
                 ?.toInt() ??
             0;
-        final billingCycle = (data['billingCycle'] as String? ?? 'Monthly')
-            .trim();
-        final nextDue = _rollNextDueDate(currentDue, billingCycle);
+        final validCycle = _requireValidBillingCycle(
+          (data['billingCycle'] as String? ?? '').trim(),
+        );
+        final nextDue = _rollNextDueDate(currentDue, validCycle);
         final effectivePaidAt = paidAt ?? now;
 
         final paymentDocRef = _paymentsRef(subscriptionId).doc();

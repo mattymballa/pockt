@@ -1,6 +1,12 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 class SubscriptionRecord {
+  static const List<String> allowedBillingCycles = <String>[
+    'Weekly',
+    'Monthly',
+    'Annually',
+  ];
+
   final String id;
   final String subscriptionName;
   final int paymentAmountCentavos;
@@ -25,6 +31,20 @@ class SubscriptionRecord {
     this.updatedAt,
   });
 
+  static String? normalizeBillingCycle(String? raw) {
+    if (raw == null) return null;
+    switch (raw.trim().toLowerCase()) {
+      case 'weekly':
+        return 'Weekly';
+      case 'monthly':
+        return 'Monthly';
+      case 'annually':
+        return 'Annually';
+      default:
+        return null;
+    }
+  }
+
   /// True when marked paid for the current billing cycle and the rolled due date
   /// is still in the future.
   bool get isSettledForCurrentCycle {
@@ -47,12 +67,14 @@ class SubscriptionRecord {
         (data['paymentAmountCentavos'] ?? data['amountCentavos']) as num?;
     final rawDue =
         (data['nextDueDate'] ?? data['nextBillingDate']) as Timestamp?;
+    final rawCycle = (data['billingCycle'] as String? ?? '').trim();
+    final normalizedCycle = normalizeBillingCycle(rawCycle) ?? rawCycle;
 
     return SubscriptionRecord(
       id: doc.id,
       subscriptionName: rawName.trim(),
       paymentAmountCentavos: rawAmount?.toInt() ?? 0,
-      billingCycle: (data['billingCycle'] as String? ?? 'Monthly').trim(),
+      billingCycle: normalizedCycle,
       nextDueDate: rawDue?.toDate() ?? DateTime.now(),
       isActive: data['isActive'] as bool? ?? true,
       isPaid: data['isPaid'] as bool? ?? false,

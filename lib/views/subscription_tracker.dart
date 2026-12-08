@@ -7,6 +7,8 @@ import 'add_subscription.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
+enum _SubFilter { all, dueSoon, overdue }
+
 DateTime _subDayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
 String _fmtSubDate(DateTime d) {
@@ -30,12 +32,21 @@ String _fmtSubDate(DateTime d) {
 String _pesoSub(double v) =>
     '₱${v.toStringAsFixed(v == v.roundToDouble() ? 0 : 2)}';
 
+int _daysUntilDue(SubscriptionRecord s) {
+  final today = _subDayOnly(DateTime.now());
+  final dueDay = _subDayOnly(s.nextDueDate);
+  return dueDay.difference(today).inDays;
+}
+
+bool _isOverdue(SubscriptionRecord s) {
+  if (!s.isActive) return false;
+  return _daysUntilDue(s) < 0;
+}
+
 bool _isDueSoon(SubscriptionRecord s) {
   if (s.isSettledForCurrentCycle || !s.isActive) return false;
-  final daysUntilDue = _subDayOnly(
-    s.nextDueDate,
-  ).difference(_subDayOnly(DateTime.now())).inDays;
-  return daysUntilDue <= 7;
+  final daysUntilDue = _daysUntilDue(s);
+  return daysUntilDue >= 0 && daysUntilDue <= 7;
 }
 
 double _monthlyEquivalentPesos(SubscriptionRecord s) {
@@ -44,7 +55,6 @@ double _monthlyEquivalentPesos(SubscriptionRecord s) {
     case 'weekly':
       return amountPesos * (52.0 / 12.0);
     case 'annually':
-    case 'yearly':
       return amountPesos / 12.0;
     case 'monthly':
     default:
@@ -57,7 +67,6 @@ String _unitLabel(String billingCycle) {
     case 'weekly':
       return 'per week';
     case 'annually':
-    case 'yearly':
       return 'per year';
     case 'monthly':
     default:
@@ -73,7 +82,7 @@ class SubscriptionsScreen extends StatefulWidget {
 
 class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   final SubscriptionService _subscriptionService = SubscriptionService();
-  bool dueOnly = false;
+  _SubFilter _filter = _SubFilter.all;
   String? _busySubscriptionId;
 
   Widget chip(String t, IconData ic, bool sel, VoidCallback f) => Padding(
@@ -131,8 +140,42 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     }
   }
 
-  Future<void> _handleCancel(SubscriptionRecord s) async {
+  Future<void> _confirmAndCancel(SubscriptionRecord s) async {
     if (_busySubscriptionId != null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: C.background,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          'Cancel ${s.subscriptionName}?',
+          style: ts(17, w: FontWeight.w700, c: C.deepPurple),
+        ),
+        content: Text(
+          'This will stop active reminders and mark this subscription as cancelled.',
+          style: ts(13, c: C.bodyText),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(
+              'Keep Subscription',
+              style: ts(13, w: FontWeight.w600, c: C.bodyText),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(
+              'Cancel Subscription',
+              style: ts(13, w: FontWeight.w700, c: C.error),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
     setState(() => _busySubscriptionId = s.id);
     try {
       await _subscriptionService.cancelSubscription(s.id);
@@ -149,9 +192,22 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     }
   }
 
+  Widget _statusBadge(SubscriptionRecord s) {
+    if (s.isSettledForCurrentCycle) {
+      return const Tag('Paid', bg: C.paidBg, fg: C.paidText);
+    }
+    if (_isOverdue(s)) {
+      return const Tag('Overdue', bg: C.errorBg, fg: C.error);
+    }
+    if (_isDueSoon(s)) {
+      return const Tag('Due Soon', bg: C.pendingBg, fg: C.pendingText);
+    }
+    return const Tag('Upcoming', bg: C.surfaceLow);
+  }
+
   Widget card(SubscriptionRecord s) {
     final settled = s.isSettledForCurrentCycle;
-    final dueSoon = _isDueSoon(s);
+    final overdue = _isOverdue(s);
     final isBusy = _busySubscriptionId == s.id;
     final amountPesos = s.paymentAmountCentavos / 100.0;
 
@@ -198,27 +254,25 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
               children: [
                 Row(
                   children: [
-                    const Icon(
-                      Icons.calendar_today,
+                    Icon(
+                      overdue ? Icons.event_busy : Icons.calendar_today,
                       size: 15,
-                      color: C.bodyText,
+                      color: overdue ? C.error : C.bodyText,
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      'Next due ${_fmtSubDate(s.nextDueDate)}',
-                      style: ts(12, c: C.bodyText),
+                      overdue
+                          ? 'Overdue since ${_fmtSubDate(s.nextDueDate)}'
+                          : 'Next due ${_fmtSubDate(s.nextDueDate)}',
+                      style: ts(
+                        12,
+                        w: overdue ? FontWeight.w600 : FontWeight.w400,
+                        c: overdue ? C.error : C.bodyText,
+                      ),
                     ),
                   ],
                 ),
-                settled
-                    ? const Tag('Paid', bg: C.paidBg, fg: C.paidText)
-                    : (dueSoon
-                          ? const Tag(
-                              'Due Soon',
-                              bg: C.pendingBg,
-                              fg: C.pendingText,
-                            )
-                          : const Tag('Upcoming', bg: C.surfaceLow)),
+                _statusBadge(s),
               ],
             ),
             const SizedBox(height: 10),
@@ -267,7 +321,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                     if (v == 'edit') {
                       showSubDialog(context, edit: s);
                     } else {
-                      _handleCancel(s);
+                      _confirmAndCancel(s);
                     }
                   },
                   itemBuilder: (_) => [
@@ -335,7 +389,12 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
 
         final all = snapshot.data ?? <SubscriptionRecord>[];
         final dueSoonList = all.where(_isDueSoon).toList(growable: false);
-        final shown = dueOnly ? dueSoonList : all;
+        final overdueList = all.where(_isOverdue).toList(growable: false);
+        final shown = switch (_filter) {
+          _SubFilter.all => all,
+          _SubFilter.dueSoon => dueSoonList,
+          _SubFilter.overdue => overdueList,
+        };
         final total = all.fold<double>(
           0.0,
           (t, s) => t + _monthlyEquivalentPesos(s),
@@ -433,7 +492,9 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Next upcoming bill',
+                                    _isOverdue(unpaid.first)
+                                        ? 'Overdue bill'
+                                        : 'Next upcoming bill',
                                     style: ts(11, c: C.bodyText),
                                   ),
                                   Text(
@@ -459,21 +520,30 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            Row(
-              children: [
-                chip(
-                  'All (${all.length})',
-                  Icons.apps,
-                  !dueOnly,
-                  () => setState(() => dueOnly = false),
-                ),
-                chip(
-                  'Due Soon (${dueSoonList.length})',
-                  Icons.schedule,
-                  dueOnly,
-                  () => setState(() => dueOnly = true),
-                ),
-              ],
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  chip(
+                    'All (${all.length})',
+                    Icons.apps,
+                    _filter == _SubFilter.all,
+                    () => setState(() => _filter = _SubFilter.all),
+                  ),
+                  chip(
+                    'Due Soon (${dueSoonList.length})',
+                    Icons.schedule,
+                    _filter == _SubFilter.dueSoon,
+                    () => setState(() => _filter = _SubFilter.dueSoon),
+                  ),
+                  chip(
+                    'Overdue (${overdueList.length})',
+                    Icons.event_busy,
+                    _filter == _SubFilter.overdue,
+                    () => setState(() => _filter = _SubFilter.overdue),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 8),
             Row(
@@ -504,17 +574,21 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                       fg: C.royalPurple,
                     ),
                     const SizedBox(height: 12),
-                    Text(
-                      dueOnly
-                          ? 'No subscriptions due soon'
-                          : 'No active subscriptions yet',
-                      style: ts(15, w: FontWeight.w700),
-                    ),
+                    Text(switch (_filter) {
+                      _SubFilter.all => 'No active subscriptions yet',
+                      _SubFilter.dueSoon => 'No subscriptions due soon',
+                      _SubFilter.overdue => 'No overdue subscriptions',
+                    }, style: ts(15, w: FontWeight.w700)),
                     const SizedBox(height: 4),
                     Text(
-                      dueOnly
-                          ? 'You are all caught up on upcoming renewals.'
-                          : 'Add a recurring bill so auto-debits never catch you off guard.',
+                      switch (_filter) {
+                        _SubFilter.all =>
+                          'Add a recurring bill so auto-debits never catch you off guard.',
+                        _SubFilter.dueSoon =>
+                          'No active renewals due within the next 7 days.',
+                        _SubFilter.overdue =>
+                          'All active subscription due dates are up to date.',
+                      },
                       textAlign: TextAlign.center,
                       style: ts(12, c: C.bodyText),
                     ),

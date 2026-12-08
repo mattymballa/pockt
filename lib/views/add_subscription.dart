@@ -47,7 +47,9 @@ class _SubDialogState extends State<SubDialog> {
         ? ''
         : (widget.edit!.paymentAmountCentavos / 100.0).toStringAsFixed(2),
   );
-  late String cycle = widget.edit?.billingCycle ?? 'Monthly';
+  late String cycle =
+      SubscriptionRecord.normalizeBillingCycle(widget.edit?.billingCycle) ??
+      'Monthly';
   late DateTime due =
       widget.edit?.nextDueDate ??
       _subDialogDayOnly(DateTime.now()).add(const Duration(days: 14));
@@ -72,9 +74,13 @@ class _SubDialogState extends State<SubDialog> {
       final existing = widget.edit;
 
       if (existing != null) {
-        final resetPaid =
-            existing.isPaid &&
+        final previousCycle =
+            SubscriptionRecord.normalizeBillingCycle(existing.billingCycle) ??
+            existing.billingCycle.trim();
+        final dueChanged =
             _subDialogDayOnly(due) != _subDialogDayOnly(existing.nextDueDate);
+        final cycleChanged = cycle != previousCycle;
+        final resetPaid = existing.isPaid && (dueChanged || cycleChanged);
 
         await _subscriptionService.updateSubscription(
           subscriptionId: existing.id,
@@ -215,9 +221,8 @@ class _SubDialogState extends State<SubDialog> {
                     ),
                     child: Row(
                       children: [
-                        segment('Weekly'),
-                        segment('Monthly'),
-                        segment('Annually'),
+                        for (final c in SubscriptionRecord.allowedBillingCycles)
+                          segment(c),
                       ],
                     ),
                   ),
