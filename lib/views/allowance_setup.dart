@@ -110,7 +110,13 @@ class _AllowanceScreenState extends State<AllowanceScreen> {
     final detectedPeriod = determinePeriod(start, next);
 
     if (detectedPeriod == null) {
-      snack(context, 'Please select dates matching a valid allowance period.');
+      snack(
+        context,
+          'Invalid allowance schedule. The next allowance date must be '
+          '1 day (Daily), 7 days (Weekly), 14 days (Biweekly), '
+          'or the corresponding date next month (Monthly) '
+          'after the start date.',
+      );
       return;
     }
 
