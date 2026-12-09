@@ -1,5 +1,6 @@
 // 06 - Daily Spending Limit (Spending tab)
 import 'package:flutter/material.dart';
+import '../features/expenses/services/expense_service.dart';
 import 'theme.dart';
 import 'data.dart';
 import 'widgets.dart';
@@ -40,12 +41,36 @@ class SpendingTab extends StatelessWidget {
     ),
   );
 
+  Future<void> deleteExpense(BuildContext context, int index) async {
+    if (index >= data.expenses.length) return;
+
+    final expense = data.expenses[index];
+    final messenger = ScaffoldMessenger.of(context);
+
+    // Local/sample expenses do not have Firestore document IDs.
+    if (expense.id == null) {
+      data.expenses.remove(expense);
+      data.update();
+      return;
+    }
+
+    try {
+      await ExpenseService().deleteExpense(expense.id!);
+    } catch (e) {
+      debugPrint('Delete expense failed: $e');
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not delete expense.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: data,
     builder: (context, _) {
       final raw = data.rawPct;
       final left = data.dailyLimit - data.spentToday;
+
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -156,9 +181,7 @@ class SpendingTab extends StatelessWidget {
           ),
           const SizedBox(height: 16),
 
-          // Threshold alerts appear automatically (≥80% = warning, >100% = over budget).
-          // TODO(BACKEND): also fire a push notification when these thresholds are crossed
-          // (respect the "Overspending warnings" toggle in Profile & Settings).
+          // Threshold alerts: 80% or more = warning, over 100% = over budget.
           AnimatedSize(
             duration: const Duration(milliseconds: 300),
             child: Column(
@@ -245,11 +268,7 @@ class SpendingTab extends StatelessWidget {
                           size: 18,
                           color: C.bodyText,
                         ),
-                        onPressed: () {
-                          // TODO(BACKEND): delete the expense on the server first, then remove it locally.
-                          data.expenses.removeAt(i);
-                          data.update();
-                        },
+                        onPressed: () => deleteExpense(context, i),
                       ),
                     ],
                   ),

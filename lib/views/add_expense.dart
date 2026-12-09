@@ -1,5 +1,7 @@
 // 6.1 - Add Expense (pop-up)
 import 'package:flutter/material.dart';
+
+import '../features/expenses/services/expense_service.dart';
 import 'theme.dart';
 import 'data.dart';
 import 'widgets.dart';
@@ -9,7 +11,9 @@ void showExpenseDialog(BuildContext context, {Expense? edit}) =>
 
 class ExpenseDialog extends StatefulWidget {
   final Expense? edit;
+
   const ExpenseDialog({super.key, this.edit});
+
   @override
   State<ExpenseDialog> createState() => _ExpenseDialogState();
 }
@@ -18,41 +22,88 @@ class _ExpenseDialogState extends State<ExpenseDialog> {
   late final amount = TextEditingController(
     text: widget.edit?.amount.toStringAsFixed(2) ?? '',
   );
+
   late final desc = TextEditingController(text: widget.edit?.title ?? '');
+
   TimeOfDay time = TimeOfDay.now();
-  bool submitted = false, saving = false, done = false;
+
+  bool submitted = false;
+  bool saving = false;
+  bool done = false;
 
   double? get value => double.tryParse(amount.text.trim());
 
   Future<void> save() async {
     setState(() => submitted = true);
-    if (value == null || value! <= 0 || desc.text.trim().isEmpty) return;
 
-    final timeLabel = time.format(context);
+    if (value == null || value! <= 0 || desc.text.trim().isEmpty) {
+      return;
+    }
+
+    final title = desc.text.trim();
+    final amountValue = value!;
+    final centavos = (amountValue * 100).round();
+
+    final now = DateTime.now();
+    final expenseAt = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      time.hour,
+      time.minute,
+    );
+
+    final edit = widget.edit;
+
     setState(() => saving = true);
 
-    // TODO(BACKEND): send the expense to the server, e.g.
-    //   widget.edit == null ? await api.addExpense(title, amount, dateTime)
-    //                       : await api.updateExpense(widget.edit!.id, title, amount);
-    await Future.delayed(
-      const Duration(milliseconds: 600),
-    ); // fake network delay
+    try {
+      if (edit == null) {
+        await ExpenseService().addExpense(
+          amountCentavos: centavos,
+          description: title,
+          expenseAt: expenseAt,
+        );
+      } else {
+        // Sample expenses have no Firestore ID, so edit locally.
+        if (edit.id != null) {
+          await ExpenseService().updateExpense(
+            expenseId: edit.id!,
+            amountCentavos: centavos,
+            description: title,
+            expenseAt: edit.expenseAt,
+          );
+        }
 
-    if (widget.edit != null) {
-      widget.edit!
-        ..title = desc.text.trim()
-        ..amount = value!;
-    } else {
-      data.expenses.insert(0, Expense(desc.text.trim(), value!, timeLabel));
+        edit
+          ..title = title
+          ..amount = amountValue;
+      }
+
+      data.update();
+    } catch (e) {
+      debugPrint('Save expense failed: $e');
+
+      if (!mounted) return;
+
+      setState(() => saving = false);
+
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not save expense: $e')));
+
+      return;
     }
-    data.update();
 
     if (!mounted) return;
+
     setState(() {
       saving = false;
       done = true;
     });
+
     await Future.delayed(const Duration(milliseconds: 450));
+
     if (mounted) Navigator.pop(context);
   }
 
@@ -129,7 +180,8 @@ class _ExpenseDialogState extends State<ExpenseDialog> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Today, ${fmtDate(DateTime.now())} • ${widget.edit?.time ?? time.format(context)}',
+                          'Today, ${fmtDate(DateTime.now())} • '
+                          '${widget.edit?.time ?? time.format(context)}',
                           style: ts(13),
                         ),
                       ),
@@ -141,7 +193,10 @@ class _ExpenseDialogState extends State<ExpenseDialog> {
                                   context: context,
                                   initialTime: time,
                                 );
-                                if (t != null) setState(() => time = t);
+
+                                if (t != null) {
+                                  setState(() => time = t);
+                                }
                               },
                         child: Text(
                           'Change',

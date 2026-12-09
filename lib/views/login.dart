@@ -2,6 +2,8 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart' hide Field;
+
+import '../features/auth/services/auth_service.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'signup.dart';
@@ -10,12 +12,15 @@ import 'data.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
+
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final email = TextEditingController(), pass = TextEditingController();
+  final email = TextEditingController();
+  final pass = TextEditingController();
+
   bool show = false, error = false, loading = false;
 
   Future<void> submit() async {
@@ -23,17 +28,20 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() => error = true);
       return;
     }
+
     setState(() {
       error = false;
       loading = true;
     });
 
     try {
-      final cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
+      await AuthService().signInWithEmailAndPassword(
         email: email.text.trim(),
         password: pass.text,
       );
-      final user = cred.user;
+
+      final user = FirebaseAuth.instance.currentUser;
+
       if (user == null) {
         if (!mounted) return;
         setState(() {
@@ -51,16 +59,21 @@ class _LoginScreenState extends State<LoginScreen> {
             .collection('users')
             .doc(user.uid)
             .get();
+
         final map = doc.data();
         final docName = (map?['name'] as String?)?.trim();
         final docEmail = (map?['email'] as String?)?.trim();
+
         if (docName != null && docName.isNotEmpty) {
           resolvedName = docName;
         }
+
         if (docEmail != null && docEmail.isNotEmpty) {
           resolvedEmail = docEmail;
         }
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('Could not load user profile: $e');
+      }
 
       if (resolvedName.isEmpty) {
         resolvedName = 'Student';
@@ -70,14 +83,11 @@ class _LoginScreenState extends State<LoginScreen> {
 
       if (!mounted) return;
       goHome(context, const MainShell());
-    } on FirebaseAuthException {
+    } catch (e) {
+      debugPrint('Login failed: $e');
+
       if (!mounted) return;
-      setState(() {
-        loading = false;
-        error = true;
-      });
-    } catch (_) {
-      if (!mounted) return;
+
       setState(() {
         loading = false;
         error = true;
