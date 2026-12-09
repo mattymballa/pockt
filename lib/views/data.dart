@@ -1,9 +1,5 @@
 import 'package:flutter/material.dart';
 
-// ─────────────────────────────────────────────────────────────
-// MOCK DATA / STATE
-// ─────────────────────────────────────────────────────────────
-
 const _months = [
   'Jan',
   'Feb',
@@ -74,25 +70,13 @@ DateTime clockToday(String label) {
   return DateTime(now.year, now.month, now.day, h % 24, min);
 }
 
-DateTime _ago(int days, [int h = 12, int m = 0]) {
-  final t = dayOnly(DateTime.now()).subtract(Duration(days: days));
-  return DateTime(t.year, t.month, t.day, h, m);
-}
-
-DateTime _ahead(int days) => dayOnly(DateTime.now()).add(Duration(days: days));
-
-/// Number of days remaining in the current allowance period.
-/// The current day is included.
+/// Current day is included in the remaining allowance days.
 int get kDays {
   final difference = dayOnly(
     data.next,
   ).difference(dayOnly(DateTime.now())).inDays;
   return difference < 1 ? 1 : difference;
 }
-
-// ─────────────────────────────────────────────────────────────
-// EXPENSES
-// ─────────────────────────────────────────────────────────────
 
 class Expense {
   String? id;
@@ -104,10 +88,6 @@ class Expense {
   Expense(this.title, this.amount, this.time, {this.id, DateTime? expenseAt})
     : expenseAt = expenseAt ?? DateTime.now();
 }
-
-// ─────────────────────────────────────────────────────────────
-// SUBSCRIPTIONS
-// ─────────────────────────────────────────────────────────────
 
 class Sub {
   String name;
@@ -133,10 +113,6 @@ class Sub {
 
   bool get dueSoon => !paid && due.difference(DateTime.now()).inDays <= 7;
 }
-
-// ─────────────────────────────────────────────────────────────
-// SAVINGS GOALS
-// ─────────────────────────────────────────────────────────────
 
 class Deposit {
   final double amount;
@@ -173,10 +149,6 @@ class Goal {
 
   int get daysLeft => dayOnly(due).difference(dayOnly(DateTime.now())).inDays;
 }
-
-// ─────────────────────────────────────────────────────────────
-// UTANG
-// ─────────────────────────────────────────────────────────────
 
 enum UtangStatus { pending, overdue, paid }
 
@@ -227,10 +199,6 @@ class Utang {
   }
 }
 
-// ─────────────────────────────────────────────────────────────
-// TRANSACTION HISTORY
-// ─────────────────────────────────────────────────────────────
-
 enum TxKind { expense, savings, utang, subscription, income }
 
 class Txn {
@@ -268,12 +236,7 @@ class Txn {
   }
 }
 
-// ─────────────────────────────────────────────────────────────
-// APP DATA
-// ─────────────────────────────────────────────────────────────
-
 class AppData extends ChangeNotifier {
-  // User profile
   String name = '';
   String email = '';
 
@@ -299,105 +262,30 @@ class AppData extends ChangeNotifier {
   String? allowanceId;
   double allowance = 0;
 
-  DateTime start = DateTime.now().subtract(const Duration(days: 3));
-  DateTime next = DateTime.now().add(const Duration(days: 4));
+  DateTime start = DateTime.now();
+  DateTime next = DateTime.now();
 
-  // Expenses are separated into today's and previous expenses.
+  // Expenses
   final expenses = <Expense>[];
   final pastExpenses = <Expense>[];
 
-  // Total expenses before today within the current allowance period.
   double get spentBefore => pastExpenses
       .where((e) => !e.expenseAt.isBefore(dayOnly(start)))
       .fold(0.0, (sum, e) => sum + e.amount);
 
-  // Savings contributions deducted from the current allowance.
   double savingsContributions = 0;
 
-  // Subscriptions
-  final subs = <Sub>[
-    Sub(
-      'Spotify Student Plan',
-      149,
-      'Monthly',
-      DateTime.now().add(const Duration(days: 2)),
-    ),
-    Sub(
-      'Canva Pro Student',
-      1490,
-      'Annually',
-      DateTime.now().add(const Duration(days: 12)),
-    ),
-    Sub(
-      'Apple iCloud+ Storage',
-      49,
-      'Monthly',
-      DateTime.now().add(const Duration(days: 19)),
-    ),
-    Sub(
-      'ChatGPT Shared w/ Blockmates',
-      35,
-      'Weekly',
-      DateTime.now().add(const Duration(days: 22)),
-    ),
-  ];
-
-  // Savings goals
-  final goals = <Goal>[
-    Goal(
-        'ELYU 2027',
-        'Barkada & Trip',
-        Icons.beach_access,
-        9500,
-        15000,
-        _ahead(52),
-      )
-      ..deposits.addAll([
-        Deposit(500, _ago(2, 18)),
-        Deposit(1000, _ago(9, 9, 30)),
-      ]),
-    Goal(
-      'Concert Ticket w/ Barkada',
-      'Events & Life',
-      Icons.confirmation_number,
-      3250,
-      4500,
-      _ahead(27),
-    )..deposits.add(Deposit(750, _ago(5, 20))),
-    Goal('Emergency Fund', 'Safety Net', Icons.shield, 1000, 5000, _ahead(80))
-      ..deposits.add(Deposit(250, _ago(1, 19, 30))),
-    Goal(
-      'Thesis Laptop Fund',
-      'Acad & Gear',
-      Icons.laptop_mac,
-      28000,
-      28000,
-      _ago(50),
-      completedOn: _ago(50, 10),
-    )..deposits.add(Deposit(2000, _ago(52, 11))),
-  ];
-
-  // Utang / inutang
-  final utang = <Utang>[
-    Utang('Ludwig Calayo', true, 'Thesis Book & Printing', 500, _ago(4))
-      ..payments.add(UtangPayment(200, _ago(10, 14))),
-    Utang('Cedrick Eusebio', false, 'Classmate / Barkada', 300, _ahead(8)),
-    Utang('Matt Ymballa', true, 'Milk Tea Treat', 120, _ago(9))
-      ..payments.add(UtangPayment(120, _ago(6, 13))),
-  ];
-
-  // Historical transactions not represented by the live lists.
+  // Firestore-backed records; populated by MainShell.
+  final subs = <Sub>[];
+  final goals = <Goal>[];
+  final utang = <Utang>[];
   final archive = <Txn>[];
-
-  // ─────────────────────────────────────────────────────────
-  // DAILY SPENDING CALCULATIONS
-  // ─────────────────────────────────────────────────────────
 
   double get spentToday => expenses.fold(0.0, (sum, e) => sum + e.amount);
 
   double get dailyLimit {
-    final remaining = allowance - spentBefore - savingsContributions;
-
+    final remaining =
+        allowance - spentBefore - spentToday - savingsContributions;
     return remaining > 0 ? remaining / kDays : 0;
   }
 
@@ -407,10 +295,6 @@ class AppData extends ChangeNotifier {
       allowance - spentBefore - spentToday - savingsContributions;
 
   double get rawPct => dailyLimit <= 0 ? 0 : spentToday / dailyLimit;
-
-  // ─────────────────────────────────────────────────────────
-  // SAVINGS CALCULATIONS
-  // ─────────────────────────────────────────────────────────
 
   List<Goal> get activeGoals =>
       goals.where((g) => !g.done).toList()
@@ -426,7 +310,6 @@ class AppData extends ChangeNotifier {
 
   double get savedThisWeek {
     final cut = DateTime.now().subtract(const Duration(days: 7));
-
     return goals.fold(
       0.0,
       (sum, g) =>
@@ -437,10 +320,6 @@ class AppData extends ChangeNotifier {
     );
   }
 
-  // ─────────────────────────────────────────────────────────
-  // UTANG CALCULATIONS
-  // ─────────────────────────────────────────────────────────
-
   List<Utang> get activeUtang => utang.where((u) => !u.isPaid).toList();
 
   double get toCollect =>
@@ -448,10 +327,6 @@ class AppData extends ChangeNotifier {
 
   double get toPay =>
       activeUtang.where((u) => !u.lent).fold(0.0, (sum, u) => sum + u.balance);
-
-  // ─────────────────────────────────────────────────────────
-  // TRANSACTION HISTORY
-  // ─────────────────────────────────────────────────────────
 
   List<Txn> get transactions => <Txn>[
     for (final e in [...expenses, ...pastExpenses])
@@ -493,16 +368,6 @@ class AppData extends ChangeNotifier {
             TxKind.utang,
             Icons.call_made,
           ),
-    for (final s in subs)
-      if (s.paidOn != null)
-        Txn(
-          s.name,
-          'Subscription • ${s.cycle}',
-          -s.amount,
-          s.paidOn!,
-          TxKind.subscription,
-          Icons.credit_card,
-        ),
     ...archive,
   ]..sort((a, b) => b.at.compareTo(a.at));
 

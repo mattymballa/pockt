@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'firebase_options.dart';
+import 'features/notifications/services/notification_service.dart';
 import 'views/data.dart';
 import 'views/main_shell.dart';
 import 'views/welcome.dart';
@@ -13,17 +14,26 @@ Future<void> main() async {
 
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
+  try {
+    await NotificationService.instance.initialize();
+  } catch (e) {
+    debugPrint('Notification initialization failed: $e');
+  }
+
   final user = FirebaseAuth.instance.currentUser;
+
   if (user != null) {
     try {
       final doc = await FirebaseFirestore.instance
           .collection('users')
           .doc(user.uid)
           .get();
+
       final map = doc.data();
       final resolvedName = (map?['name'] as String?)?.trim();
       final resolvedEmail =
           (map?['email'] as String?)?.trim() ?? user.email?.trim() ?? '';
+
       data.setUserProfile(
         userName: (resolvedName != null && resolvedName.isNotEmpty)
             ? resolvedName

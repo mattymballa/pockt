@@ -1,12 +1,14 @@
-// 12 - Profile & Settings (More tab)
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+
+import '../features/notifications/services/notification_preferences_service.dart';
+import '../features/notifications/services/notification_service.dart';
+
 import 'theme.dart';
 import 'data.dart';
 import 'widgets.dart';
 import 'Welcome.dart';
 import 'allowance_setup.dart';
-import 'subscription_tracker.dart';
 
 class ProfileTab extends StatelessWidget {
   const ProfileTab({super.key});
@@ -166,28 +168,6 @@ class ProfileTab extends StatelessWidget {
         ),
         FadeSlide(delayMs: 160, child: sectionLabel('Notifications')),
         const FadeSlide(delayMs: 200, child: NotifToggles()),
-        FadeSlide(delayMs: 240, child: sectionLabel('Tools')),
-        FadeSlide(
-          delayMs: 280,
-          child: Box(
-            padding: EdgeInsets.zero,
-            child: ListTile(
-              leading: const Dot(
-                Icons.credit_card,
-                size: 36,
-                bg: C.lightLavender,
-                fg: C.royalPurple,
-              ),
-              title: Text('Subscriptions', style: ts(14, w: FontWeight.w600)),
-              subtitle: Text(
-                'Recurring commitments & due dates',
-                style: ts(12, c: C.bodyText),
-              ),
-              trailing: const Icon(Icons.chevron_right, color: C.royalPurple),
-              onTap: () => go(context, const SubscriptionsScreen()),
-            ),
-          ),
-        ),
         const SizedBox(height: 24),
         FadeSlide(
           delayMs: 320,
@@ -226,42 +206,186 @@ class ProfileTab extends StatelessWidget {
 
 class NotifToggles extends StatefulWidget {
   const NotifToggles({super.key});
+
   @override
   State<NotifToggles> createState() => _NotifTogglesState();
 }
 
 class _NotifTogglesState extends State<NotifToggles> {
-  // TODO(BACKEND): load these from / save these to the user's notification settings,
-  // and register/unregister push notification topics when a switch changes.
-  final on = [true, true, true, true];
+  final NotificationPreferencesService _service =
+      NotificationPreferencesService();
+
+  final Map<String, bool> _preferences = {
+    ...NotificationPreferencesService.defaults,
+  };
+
+  final Set<String> _saving = {};
+  bool _loading = true;
+  bool _requestingPermission = false;
+
   static const items = [
     [
       Icons.warning,
       'Overspending warnings',
       'Triggers at 80% daily baon threshold',
+      'overspendingWarnings',
     ],
     [
       Icons.savings,
       'Savings goal alerts',
       'Milestone updates & auto-save prompts',
+      'savingsGoalAlerts',
     ],
     [
       Icons.volunteer_activism,
       'Utang reminders',
       'Due date & collection notifications',
+      'utangReminders',
     ],
-    [Icons.event, 'Subscription reminders', 'Notice before debit renewal'],
+    [
+      Icons.event,
+      'Subscription reminders',
+      'Notice before debit renewal',
+      'subscriptionReminders',
+    ],
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPreferences();
+  }
+
+  Future<void> _requestNotificationPermission() async {
+    setState(() => _requestingPermission = true);
+
+    try {
+      final granted = await NotificationService.instance.requestPermission();
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            granted
+                ? 'Phone notifications enabled!'
+                : 'Notification permission was not granted. You can enable it in your device settings.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not request notification permission.'),
+        ),
+      );
+
+      debugPrint('Notification permission request failed: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _requestingPermission = false);
+      }
+    }
+  }
+
+  Future<void> _loadPreferences() async {
+    try {
+      final saved = await _service.getPreferences();
+
+      if (!mounted) return;
+
+      setState(() {
+        _preferences.addAll(saved);
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() => _loading = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not load notification preferences.'),
+        ),
+      );
+
+      debugPrint('Load notification preferences failed: $e');
+    }
+  }
+
+  Future<void> _updatePreference(String key, bool value) async {
+    final previousValue = _preferences[key] ?? true;
+
+    setState(() {
+      _preferences[key] = value;
+      _saving.add(key);
+    });
+
+    try {
+      await _service.savePreference(key, value);
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _preferences[key] = previousValue;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not save setting. Please try again.'),
+        ),
+      );
+
+      debugPrint('Save notification preference failed: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _saving.remove(key));
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Box(
     padding: EdgeInsets.zero,
     child: Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _requestingPermission
+                  ? null
+                  : _requestNotificationPermission,
+              icon: _requestingPermission
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.notifications_active),
+              label: Text(
+                _requestingPermission
+                    ? 'Requesting Permission...'
+                    : 'Enable Phone Notifications',
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: C.royalPurple,
+                side: const BorderSide(color: C.royalPurple),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+            ),
+          ),
+        ),
+        const Divider(height: 1, color: C.surfaceLow),
         for (int i = 0; i < items.length; i++) ...[
           SwitchListTile(
-            value: on[i],
-            onChanged: (v) => setState(() => on[i] = v),
+            value: _preferences[items[i][3] as String] ?? true,
+            onChanged: _loading || _saving.contains(items[i][3])
+                ? null
+                : (value) => _updatePreference(items[i][3] as String, value),
             secondary: Dot(
               items[i][0] as IconData,
               size: 36,
@@ -277,6 +401,11 @@ class _NotifTogglesState extends State<NotifToggles> {
           if (i < items.length - 1)
             const Divider(height: 1, color: C.surfaceLow),
         ],
+        if (_loading)
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: CircularProgressIndicator(),
+          ),
       ],
     ),
   );
@@ -284,6 +413,7 @@ class _NotifTogglesState extends State<NotifToggles> {
 
 class EditProfileDialog extends StatefulWidget {
   const EditProfileDialog({super.key});
+
   @override
   State<EditProfileDialog> createState() => _EditProfileDialogState();
 }
@@ -332,6 +462,7 @@ class _EditProfileDialogState extends State<EditProfileDialog> {
               setState(() => error = true);
               return;
             }
+
             // TODO(BACKEND): update the user's profile on the server.
             data.name = name.text.trim();
             data.update();
