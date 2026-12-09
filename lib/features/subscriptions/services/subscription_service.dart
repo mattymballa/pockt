@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../../expenses/services/expense_service.dart';
 import '../subscription_payment.dart';
 import '../subscription_record.dart';
 
@@ -38,6 +39,7 @@ class SubscriptionService {
 
   final FirebaseFirestore _db;
   final FirebaseAuth _auth;
+  final ExpenseService _expenseService = ExpenseService();
 
   SubscriptionService({FirebaseFirestore? firestore, FirebaseAuth? auth})
     : _db = firestore ?? FirebaseFirestore.instance,
@@ -51,32 +53,41 @@ class SubscriptionService {
     return user.uid;
   }
 
-  CollectionReference get _subscriptionsRef {
+  CollectionReference<Map<String, dynamic>> get _subscriptionsRef {
     return _db.collection('users').doc(_uid).collection('subscriptions');
   }
 
-  CollectionReference _paymentsRef(String subscriptionId) {
+  CollectionReference<Map<String, dynamic>> _paymentsRef(
+    String subscriptionId,
+  ) {
     return _subscriptionsRef.doc(subscriptionId).collection('payments');
+  }
+
+  String _subscriptionExpenseId(String subscriptionId, String paymentId) {
+    return 'subscription_${subscriptionId}_$paymentId';
   }
 
   String _requireValidBillingCycle(String billingCycle) {
     final normalized = SubscriptionRecord.normalizeBillingCycle(billingCycle);
+
     if (normalized == null) {
       throw const SubscriptionServiceException(
         'Billing cycle must be Weekly, Monthly, or Annually.',
       );
     }
+
     return normalized;
   }
 
-  // TODO: Confirm multi-cycle overdue rollover behavior before changing this.
   DateTime _rollNextDueDate(DateTime currentDue, String validatedCycle) {
     switch (validatedCycle) {
       case 'Weekly':
         return currentDue.add(const Duration(days: 7));
+
       case 'Annually':
         final nextYear = currentDue.year + 1;
         final maxDay = DateTime(nextYear, currentDue.month + 1, 0).day;
+
         return DateTime(
           nextYear,
           currentDue.month,
@@ -84,11 +95,13 @@ class SubscriptionService {
           currentDue.hour,
           currentDue.minute,
         );
+
       case 'Monthly':
         final totalMonths = (currentDue.year * 12 + (currentDue.month - 1)) + 1;
         final nextYear = totalMonths ~/ 12;
         final nextMonth = (totalMonths % 12) + 1;
         final maxDay = DateTime(nextYear, nextMonth + 1, 0).day;
+
         return DateTime(
           nextYear,
           nextMonth,
@@ -96,6 +109,7 @@ class SubscriptionService {
           currentDue.hour,
           currentDue.minute,
         );
+
       default:
         throw const SubscriptionServiceException(
           'Billing cycle must be Weekly, Monthly, or Annually.',
@@ -103,30 +117,33 @@ class SubscriptionService {
     }
   }
 
-  /// Streams all subscriptions for the authenticated user ordered by next due date.
   Stream<List<SubscriptionRecord>> watchSubscriptions({bool? activeOnly}) {
-    Query query = _subscriptionsRef.orderBy('nextDueDate');
+    Query<Map<String, dynamic>> query = _subscriptionsRef.orderBy(
+      'nextDueDate',
+    );
+
     if (activeOnly == true) {
       query = query.where('isActive', isEqualTo: true);
     }
+
     return query.snapshots().map(
       (snapshot) =>
           snapshot.docs.map(SubscriptionRecord.fromFirestore).toList(),
     );
   }
 
-  /// Fetches a single subscription by ID.
   Future<SubscriptionRecord?> getSubscriptionById(String subscriptionId) async {
     try {
       final doc = await _subscriptionsRef.doc(subscriptionId).get();
+
       if (!doc.exists) return null;
+
       return SubscriptionRecord.fromFirestore(doc);
     } on FirebaseException catch (e) {
       throw SubscriptionServiceException(_mapFirestoreError(e));
     }
   }
 
-  /// Creates a new subscription under users/{uid}/subscriptions.
   Future<String> createSubscription({
     required String subscriptionName,
     required int paymentAmountCentavos,
@@ -141,6 +158,7 @@ class SubscriptionService {
         'Please enter a subscription name.',
       );
     }
+
     if (paymentAmountCentavos <= 0) {
       throw const SubscriptionServiceException(
         'Subscription amount must be greater than zero.',
@@ -149,6 +167,7 @@ class SubscriptionService {
 
     try {
       final now = DateTime.now();
+
       final docRef = await _subscriptionsRef.add(<String, dynamic>{
         'subscriptionName': trimmedName,
         'paymentAmountCentavos': paymentAmountCentavos,
@@ -160,13 +179,13 @@ class SubscriptionService {
         'createdAt': Timestamp.fromDate(now),
         'updatedAt': null,
       });
+
       return docRef.id;
     } on FirebaseException catch (e) {
       throw SubscriptionServiceException(_mapFirestoreError(e));
     }
   }
 
-  /// Updates subscription details, billing cycle/date, or active status.
   Future<void> updateSubscription({
     required String subscriptionId,
     required String subscriptionName,
@@ -184,6 +203,7 @@ class SubscriptionService {
         'Please enter a subscription name.',
       );
     }
+
     if (paymentAmountCentavos <= 0) {
       throw const SubscriptionServiceException(
         'Subscription amount must be greater than zero.',
@@ -192,6 +212,7 @@ class SubscriptionService {
 
     try {
       final docRef = _subscriptionsRef.doc(subscriptionId);
+
       final updates = <String, dynamic>{
         'subscriptionName': trimmedName,
         'paymentAmountCentavos': paymentAmountCentavos,
@@ -200,16 +221,17 @@ class SubscriptionService {
         'isActive': isActive,
         'updatedAt': Timestamp.fromDate(DateTime.now()),
       };
+
       if (resetPaidForNewCycle) {
         updates['isPaid'] = false;
       }
+
       await docRef.update(updates);
     } on FirebaseException catch (e) {
       throw SubscriptionServiceException(_mapFirestoreError(e));
     }
   }
 
-  /// Marks a subscription as cancelled/inactive.
   Future<void> cancelSubscription(String subscriptionId) async {
     try {
       await _subscriptionsRef.doc(subscriptionId).update(<String, dynamic>{
@@ -221,11 +243,66 @@ class SubscriptionService {
     }
   }
 
-  /// Records a subscription payment in a transaction, sets isPaid = true for the
-  /// settled cycle, and rolls nextDueDate forward to the next billing cycle.
-  ///
-  /// Note: Expense integration via [onPaymentRecorded] is held off until Joriz
-  /// adds custom expense ID support in ExpenseService.
+  /// Creates the matching expense for a recorded subscription payment.
+  /// The deterministic expense ID prevents duplicates.
+  Future<void> _recordPaymentExpense(SubscriptionPaymentResult payment) async {
+    await _expenseService.addExpenseIfMissing(
+      expenseId: _subscriptionExpenseId(
+        payment.subscriptionId,
+        payment.paymentId,
+      ),
+      amountCentavos: payment.paymentAmountCentavos,
+      description: 'Subscription: ${payment.subscriptionName}',
+      category: 'Subscriptions',
+      expenseAt: payment.paidAt,
+    );
+  }
+
+  /// Recovers expenses for subscription payments already in payment history.
+  /// Safe to run more than once.
+  Future<int> syncExistingSubscriptionPaymentsToExpenses() async {
+    try {
+      final subscriptions = await _subscriptionsRef.get();
+      int synced = 0;
+
+      for (final subscription in subscriptions.docs) {
+        final subscriptionData = subscription.data();
+
+        final subscriptionName =
+            (subscriptionData['subscriptionName'] ??
+                    subscriptionData['serviceName'] ??
+                    'Subscription')
+                .toString()
+                .trim();
+
+        final payments = await _paymentsRef(subscription.id).get();
+
+        for (final payment in payments.docs) {
+          final data = payment.data();
+
+          final amount = (data['amountCentavos'] as num?)?.toInt() ?? 0;
+          final paidAt = (data['paidAt'] as Timestamp?)?.toDate();
+
+          if (amount <= 0 || paidAt == null) continue;
+
+          await _expenseService.addExpenseIfMissing(
+            expenseId: _subscriptionExpenseId(subscription.id, payment.id),
+            amountCentavos: amount,
+            description: 'Subscription: $subscriptionName',
+            category: 'Subscriptions',
+            expenseAt: paidAt,
+          );
+
+          synced++;
+        }
+      }
+
+      return synced;
+    } on FirebaseException catch (e) {
+      throw SubscriptionServiceException(_mapFirestoreError(e));
+    }
+  }
+
   Future<SubscriptionPaymentResult> markSubscriptionPaid({
     required String subscriptionId,
     DateTime? paidAt,
@@ -244,8 +321,8 @@ class SubscriptionService {
           );
         }
 
-        final data =
-            (snapshot.data() as Map<String, dynamic>?) ?? <String, dynamic>{};
+        final data = snapshot.data() ?? <String, dynamic>{};
+
         final isActive = data['isActive'] as bool? ?? true;
         final isPaid = data['isPaid'] as bool? ?? false;
 
@@ -257,9 +334,12 @@ class SubscriptionService {
 
         final rawDue =
             (data['nextDueDate'] ?? data['nextBillingDate']) as Timestamp?;
+
         final currentDue = rawDue?.toDate() ?? DateTime.now();
         final now = DateTime.now();
+
         final today = DateTime(now.year, now.month, now.day);
+
         final dueDay = DateTime(
           currentDue.year,
           currentDue.month,
@@ -275,17 +355,21 @@ class SubscriptionService {
         final subscriptionName =
             ((data['subscriptionName'] ?? data['serviceName']) as String? ?? '')
                 .trim();
+
         final paymentAmountCentavos =
             ((data['paymentAmountCentavos'] ?? data['amountCentavos']) as num?)
                 ?.toInt() ??
             0;
+
         final validCycle = _requireValidBillingCycle(
           (data['billingCycle'] as String? ?? '').trim(),
         );
+
         final nextDue = _rollNextDueDate(currentDue, validCycle);
         final effectivePaidAt = paidAt ?? now;
 
         final paymentDocRef = _paymentsRef(subscriptionId).doc();
+
         transaction.set(paymentDocRef, <String, dynamic>{
           'amountCentavos': paymentAmountCentavos,
           'paidAt': Timestamp.fromDate(effectivePaidAt),
@@ -309,6 +393,9 @@ class SubscriptionService {
         );
       });
 
+      // Save the expense after the payment transaction succeeds.
+      await _recordPaymentExpense(result);
+
       if (onPaymentRecorded != null) {
         await onPaymentRecorded(result);
       }
@@ -321,7 +408,6 @@ class SubscriptionService {
     }
   }
 
-  /// Streams payment history for a specific subscription.
   Stream<List<SubscriptionPayment>> watchPayments(String subscriptionId) {
     return _paymentsRef(subscriptionId)
         .orderBy('paidAt', descending: true)
@@ -332,24 +418,26 @@ class SubscriptionService {
         );
   }
 
-  /// Deletes a subscription and its payment subcollection documents safely
-  /// within Firestore's 500-write batch limit.
   Future<void> deleteSubscription(String subscriptionId) async {
     try {
       final paymentsSnapshot = await _paymentsRef(subscriptionId).get();
-      final refsToDelete = <DocumentReference>[
+
+      final refsToDelete = <DocumentReference<Map<String, dynamic>>>[
         for (final doc in paymentsSnapshot.docs) doc.reference,
         _subscriptionsRef.doc(subscriptionId),
       ];
 
       for (int i = 0; i < refsToDelete.length; i += _maxBatchWrites) {
         final batch = _db.batch();
+
         final end = (i + _maxBatchWrites < refsToDelete.length)
             ? i + _maxBatchWrites
             : refsToDelete.length;
+
         for (int j = i; j < end; j++) {
           batch.delete(refsToDelete[j]);
         }
+
         await batch.commit();
       }
     } on FirebaseException catch (e) {

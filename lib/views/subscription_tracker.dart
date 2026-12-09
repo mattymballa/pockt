@@ -26,6 +26,7 @@ String _fmtSubDate(DateTime d) {
     'Nov',
     'Dec',
   ];
+
   return '${months[d.month - 1]} ${d.day}';
 }
 
@@ -45,12 +46,14 @@ bool _isOverdue(SubscriptionRecord s) {
 
 bool _isDueSoon(SubscriptionRecord s) {
   if (s.isSettledForCurrentCycle || !s.isActive) return false;
+
   final daysUntilDue = _daysUntilDue(s);
   return daysUntilDue >= 0 && daysUntilDue <= 7;
 }
 
 double _monthlyEquivalentPesos(SubscriptionRecord s) {
   final amountPesos = s.paymentAmountCentavos / 100.0;
+
   switch (s.billingCycle.toLowerCase()) {
     case 'weekly':
       return amountPesos * (52.0 / 12.0);
@@ -76,14 +79,35 @@ String _unitLabel(String billingCycle) {
 
 class SubscriptionsScreen extends StatefulWidget {
   const SubscriptionsScreen({super.key});
+
   @override
   State<SubscriptionsScreen> createState() => _SubscriptionsScreenState();
 }
 
 class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   final SubscriptionService _subscriptionService = SubscriptionService();
+
   _SubFilter _filter = _SubFilter.all;
   String? _busySubscriptionId;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncExistingPayments();
+  }
+
+  Future<void> _syncExistingPayments() async {
+    try {
+      final count = await _subscriptionService
+          .syncExistingSubscriptionPaymentsToExpenses();
+
+      debugPrint(
+        'Subscription expense sync completed. Payments checked: $count',
+      );
+    } catch (e) {
+      debugPrint('Subscription expense sync failed: $e');
+    }
+  }
 
   Widget chip(String t, IconData ic, bool sel, VoidCallback f) => Padding(
     padding: const EdgeInsets.only(right: 8),
@@ -118,16 +142,20 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
 
   Future<void> _handleMarkPaid(SubscriptionRecord s) async {
     if (s.isSettledForCurrentCycle || _busySubscriptionId != null) return;
+
     setState(() => _busySubscriptionId = s.id);
+
     try {
       final result = await _subscriptionService.markSubscriptionPaid(
         subscriptionId: s.id,
         paidAt: DateTime.now(),
       );
+
       if (!mounted) return;
+
       snack(
         context,
-        'Paid ${s.subscriptionName}! Next due date rolled to ${_fmtSubDate(result.nextDueDate)}.',
+        'Paid ${s.subscriptionName}! Expense recorded. Next due date rolled to ${_fmtSubDate(result.nextDueDate)}.',
       );
     } on SubscriptionServiceException catch (e) {
       if (!mounted) return;
@@ -135,6 +163,9 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     } on StateError {
       if (!mounted) return;
       snack(context, 'Please sign in first to record a subscription payment.');
+    } catch (e) {
+      if (!mounted) return;
+      snack(context, 'Payment was saved, but expense recording failed: $e');
     } finally {
       if (mounted) setState(() => _busySubscriptionId = null);
     }
@@ -142,6 +173,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
 
   Future<void> _confirmAndCancel(SubscriptionRecord s) async {
     if (_busySubscriptionId != null) return;
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -177,8 +209,10 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     if (confirmed != true || !mounted) return;
 
     setState(() => _busySubscriptionId = s.id);
+
     try {
       await _subscriptionService.cancelSubscription(s.id);
+
       if (!mounted) return;
       snack(context, 'Cancelled ${s.subscriptionName}.');
     } on SubscriptionServiceException catch (e) {
@@ -196,12 +230,15 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     if (s.isSettledForCurrentCycle) {
       return const Tag('Paid', bg: C.paidBg, fg: C.paidText);
     }
+
     if (_isOverdue(s)) {
       return const Tag('Overdue', bg: C.errorBg, fg: C.error);
     }
+
     if (_isDueSoon(s)) {
       return const Tag('Due Soon', bg: C.pendingBg, fg: C.pendingText);
     }
+
     return const Tag('Upcoming', bg: C.surfaceLow);
   }
 
@@ -376,7 +413,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Please check your sign-in status or connection and try again.',
+                      snapshot.error.toString(),
                       textAlign: TextAlign.center,
                       style: ts(12, c: C.bodyText),
                     ),
@@ -390,15 +427,18 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
         final all = snapshot.data ?? <SubscriptionRecord>[];
         final dueSoonList = all.where(_isDueSoon).toList(growable: false);
         final overdueList = all.where(_isOverdue).toList(growable: false);
+
         final shown = switch (_filter) {
           _SubFilter.all => all,
           _SubFilter.dueSoon => dueSoonList,
           _SubFilter.overdue => overdueList,
         };
+
         final total = all.fold<double>(
           0.0,
           (t, s) => t + _monthlyEquivalentPesos(s),
         );
+
         final unpaid = all.where((s) => !s.isSettledForCurrentCycle).toList()
           ..sort((a, b) => a.nextDueDate.compareTo(b.nextDueDate));
 
