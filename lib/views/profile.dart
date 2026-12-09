@@ -7,7 +7,7 @@ import '../features/notifications/services/notification_service.dart';
 import 'theme.dart';
 import 'data.dart';
 import 'widgets.dart';
-import 'Welcome.dart';
+import 'welcome.dart';
 import 'allowance_setup.dart';
 
 class ProfileTab extends StatelessWidget {
